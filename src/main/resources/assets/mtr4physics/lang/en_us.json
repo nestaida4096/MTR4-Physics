@@ -1,0 +1,19 @@
+{
+  "mtr4physics.gui.open": "Physics",
+  "mtr4physics.gui.title": "Per-car physics settings",
+  "mtr4physics.gui.no_cars": "This siding has no configured cars.",
+  "mtr4physics.gui.car": "Car %1$s / %2$s: %3$s",
+  "mtr4physics.gui.mass": "Mass (kg)",
+  "mtr4physics.gui.power": "Motor power (kW each)",
+  "mtr4physics.gui.motors": "Motors per bogie",
+  "mtr4physics.gui.bogies": "Bogie count",
+  "mtr4physics.gui.brake": "Brake cylinder pressure (kPa)",
+  "mtr4physics.gui.motorized_on": "Motorized: yes",
+  "mtr4physics.gui.motorized_off": "Motorized: no",
+  "mtr4physics.gui.motor_ac": "Motor: AC VVVF",
+  "mtr4physics.gui.motor_dc": "Motor: DC series",
+  "mtr4physics.gui.previous": "Previous",
+  "mtr4physics.gui.next": "Next",
+  "mtr4physics.gui.save": "Save",
+  "mtr4physics.gui.cancel": "Cancel"
+}
