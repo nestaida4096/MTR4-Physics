@@ -86,7 +86,8 @@ public final class VehiclePhysicsRuntime {
                 audioState.audioBrakePressurePa = brakePa;
                 PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
                         Math.max(0, speedAfterMtr * 1000.0), 0.43, 25.0, brakePa, brakeRate,
-                        0, 0, 0, 0, 0, 10_000, totalMass * 9.80665, 0.25);
+                        0, 0, 0, 0, 0, 10_000, totalMass * 9.80665, 0.25,
+                        estimateTurnoutFactor(vehicle, railProgress));
                 ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
                         coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
             }
@@ -114,6 +115,61 @@ public final class VehiclePhysicsRuntime {
         state.sound = SoundEventModel.evaluate(input);
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
+    }
+
+
+    /**
+     * Estimates a turnout-like rail transition from MTR's selected route geometry.
+     * A nearly constant curve has little curvature gradient; a rapid curvature
+     * transition around a switch/frog produces a stronger multi-impact event.
+     * Returns zero when route geometry cannot be sampled, rather than inventing it.
+     */
+    private static double estimateTurnoutFactor(Object vehicle, double progress) {
+        try {
+            Method getPosition = findMethod(vehicle.getClass(), "getPosition", 2);
+            double[][] points = new double[5][];
+            for (int i = 0; i < points.length; i++) {
+                Object position = getPosition.invoke(vehicle, progress + (i - 2) * 1.0, null);
+                if (position == null) return 0;
+                points[i] = new double[]{
+                        ((Number) read(position, "x")).doubleValue(),
+                        ((Number) read(position, "z")).doubleValue()
+                };
+            }
+            double[] curvature = new double[3];
+            for (int i = 0; i < 3; i++) {
+                double ax = points[i + 1][0] - points[i][0];
+                double az = points[i + 1][1] - points[i][1];
+                double bx = points[i + 2][0] - points[i + 1][0];
+                double bz = points[i + 2][1] - points[i + 1][1];
+                double cross = ax * bz - az * bx;
+                double chord = Math.hypot(points[i + 2][0] - points[i][0],
+                        points[i + 2][1] - points[i][1]);
+                double denominator = Math.hypot(ax, az) * Math.hypot(bx, bz) * chord;
+                if (denominator < 1.0E-8) return 0;
+                curvature[i] = 2 * cross / denominator;
+            }
+            double gradient = Math.max(Math.abs(curvature[1] - curvature[0]),
+                    Math.abs(curvature[2] - curvature[1]));
+            return Math.max(0, Math.min(1, gradient * 35.0));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 0;
+        }
+    }
+
+    private static Method findMethod(Class<?> type, String name, int parameterCount)
+            throws NoSuchMethodException {
+        Class<?> current = type;
+        while (current != null) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (method.getName().equals(name) && method.getParameterCount() == parameterCount) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+            current = current.getSuperclass();
+        }
+        throw new NoSuchMethodException(type.getName() + "." + name);
     }
 
     private static double coordinate(Object target, String name) {
