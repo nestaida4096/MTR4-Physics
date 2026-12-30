@@ -1,0 +1,57 @@
+package dev.oyama.mtr4physics.sound;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SoundEventModelTest {
+    private static SoundEventModel.Input input(boolean stopped, boolean wasMoving) {
+        return new SoundEventModel.Input(
+                stopped ? 0 : 12, 12, 25.5,
+                100, 220, 500, 470,
+                1.2, 120, stopped, wasMoving
+        );
+    }
+
+    @Test
+    void derivesPressureAndCurveRelatedEvents() {
+        var events = SoundEventModel.evaluate(input(false, true));
+        assertTrue(events.railJoint() > 0);
+        assertTrue(events.compressor() > 0);
+        assertTrue(events.brakeExhaust() > 0);
+        assertTrue(events.suspension() > 0);
+        assertTrue(events.flangeSqueal() > 0);
+    }
+
+    @Test
+    void stopImpactUsesSpeedBeforeStopping() {
+        var events = SoundEventModel.evaluate(input(true, true));
+        assertTrue(events.stopImpact() > 0);
+        assertEquals(0, SoundEventModel.evaluate(input(true, false)).stopImpact());
+    }
+
+    @Test
+    void soundCategoriesCanBeDisabledIndividually() {
+        var config = new PhysicsSoundConfig(true, 0.8, 60,
+                Map.of(SoundType.FLANGE_SQUEAL, false));
+        assertTrue(config.isEnabled(SoundType.RAIL_JOINT));
+        assertFalse(config.isEnabled(SoundType.FLANGE_SQUEAL));
+        assertEquals(0, config.volume(SoundType.FLANGE_SQUEAL, 1));
+    }
+
+    @Test
+    void masterDisableSuppressesEveryCategory() {
+        var config = new PhysicsSoundConfig(false, 1, 48, Map.of());
+        for (SoundType type : SoundType.values()) {
+            assertFalse(config.isEnabled(type));
+        }
+    }
+
+    @Test
+    void rejectsInvalidVolume() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new PhysicsSoundConfig(true, 1.1, 48, Map.of()));
+    }
+}
