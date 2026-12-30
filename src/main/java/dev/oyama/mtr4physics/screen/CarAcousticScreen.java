@@ -62,7 +62,7 @@ public final class CarAcousticScreen extends MTRScreenBase {
         for (int i = 0; i < fields.length; i++) {
             int col = i % 2, row = i / 2;
             int x = left + col * (colWidth + gap), y = top + row * rowHeight;
-            String filter = i < 2 ? "[-0-9.,]" : "[^0-9.eE-]";
+            String filter = i < 2 ? "[^0-9.,-]" : "[^0-9.eE-]";
             fields[i] = new TextFieldWidgetExtension(x, y + 16, colWidth, 19, 40,
                     TextCase.DEFAULT, filter, null);
             fields[i].setText2(values[i]);
