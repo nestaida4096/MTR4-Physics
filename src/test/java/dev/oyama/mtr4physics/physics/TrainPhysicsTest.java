@@ -1,0 +1,67 @@
+package dev.oyama.mtr4physics.physics;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TrainPhysicsTest {
+    private static CarPhysicsConfig motorCar(double massKg, MotorType type, double powerKw) {
+        return new CarPhysicsConfig(true, type, massKg, powerKw, 4, 2, 300);
+    }
+
+    private static CarPhysicsConfig trailer(double massKg) {
+        return new CarPhysicsConfig(false, MotorType.AC_VVVF, massKg, 0, 0, 2, 300);
+    }
+
+    @Test
+    void motorCountIsPerBogieTimesBogieCount() {
+        assertEquals(8, motorCar(40_000, MotorType.AC_VVVF, 150).motorCount());
+        assertEquals(0, trailer(35_000).motorCount());
+    }
+
+    @Test
+    void trailerAddsMassButNoTractionPower() {
+        var poweredOnly = List.of(motorCar(40_000, MotorType.AC_VVVF, 150));
+        var withTrailer = List.of(motorCar(40_000, MotorType.AC_VVVF, 150), trailer(35_000));
+
+        assertEquals(40_000, TrainPhysics.totalMassKg(poweredOnly));
+        assertEquals(75_000, TrainPhysics.totalMassKg(withTrailer));
+        assertEquals(
+                TractionModel.availableTractiveEffortNewtons(poweredOnly, 10),
+                TractionModel.availableTractiveEffortNewtons(withTrailer, 10),
+                1e-9
+        );
+        assertTrue(TrainPhysics.accelerationMps2(withTrailer, 10, 1.0)
+                < TrainPhysics.accelerationMps2(poweredOnly, 10, 1.0));
+    }
+
+    @Test
+    void accelerationNeverExceedsSidingTarget() {
+        var cars = List.of(motorCar(40_000, MotorType.AC_VVVF, 150));
+        assertTrue(TrainPhysics.accelerationMps2(cars, 1, 0.65) <= 0.65);
+    }
+
+    @Test
+    void acAndDcUseDifferentBaseSpeeds() {
+        assertTrue(TractionModel.baseSpeedMps(MotorType.AC_VVVF)
+                > TractionModel.baseSpeedMps(MotorType.DC_SERIES));
+    }
+
+    @Test
+    void brakingPressureIncreasesDecelerationUntilAdhesionLimit() {
+        var low = List.of(new CarPhysicsConfig(false, MotorType.AC_VVVF, 40_000, 0, 0, 2, 100));
+        var high = List.of(new CarPhysicsConfig(false, MotorType.AC_VVVF, 40_000, 0, 0, 2, 300));
+        var calibration = BrakeModel.Calibration.provisionalDefault();
+
+        assertTrue(BrakeModel.brakingDecelerationMps2(high, calibration)
+                > BrakeModel.brakingDecelerationMps2(low, calibration));
+    }
+
+    @Test
+    void invalidPhysicalValuesAreRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CarPhysicsConfig(true, MotorType.DC_SERIES, -1, 100, 4, 2, 300));
+    }
+}
