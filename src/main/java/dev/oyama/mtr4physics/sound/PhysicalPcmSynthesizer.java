@@ -70,10 +70,10 @@ public final class PhysicalPcmSynthesizer {
         Resonator jointSleeper=new Resonator(95+speedNorm*65,8.0,rate);
         Resonator[] branchModes={new Resonator(470+speedNorm*230,5,rate),
                 new Resonator(950+wheelHz*9,4,rate),new Resonator(1550+speedNorm*600,3.5,rate)};
-        Resonator compressorBody=new Resonator(65+compressorHz*1.8,1.45,rate);
-        Resonator compressorCasing=new Resonator(150+compressorHz*4.2,1.8,rate);
-        Resonator brakePipe=new Resonator(230+Math.min(240,Math.sqrt(pneumaticMassFlow)*1100),2.2,rate);
-        Resonator brakeValve=new Resonator(520+Math.min(650,pneumaticMassFlow*1800),1.9,rate);
+        Resonator compressorBody=new Resonator(72+compressorHz*.42,5.2,rate);
+        Resonator compressorCasing=new Resonator(185+compressorHz*.85,3.2,rate);
+        Resonator brakePipe=new Resonator(230+Math.min(240,Math.sqrt(pneumaticMassFlow)*1100),3.0,rate);
+        Resonator brakeValve=new Resonator(520+Math.min(650,pneumaticMassFlow*1800),2.6,rate);
         double suspensionBase=clampRange(16+Math.abs(s.lateralAccelerationMps2())*1.8
                 +Math.abs(s.lateralVelocityMps())*7,14,48);
         Resonator[] suspensionModes={new Resonator(suspensionBase,2.2,rate),
@@ -93,6 +93,7 @@ public final class PhysicalPcmSynthesizer {
         double[] flangeBaseModes={flangeBase,clampRange(flangeBase*1.72,500,6500),
                 clampRange(flangeBase*2.55,700,8500)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
+        double[] flangePhase={phase0*flangeBase,phase0*flangeBase*1.63,phase0*flangeBase*2.41};
         double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
         List<Double> axleOffsets=new java.util.ArrayList<>();
         for(int car=0;car<s.carAcoustics().size();car++){
@@ -117,10 +118,16 @@ public final class PhysicalPcmSynthesizer {
                     double railDrive=(.72*rollLow+.28*(railRough-rollLow))*wheelLoad*Math.sqrt(speed/20.0);
                     double wheelDrive=(wheelRough-rollMid)*wheelLoad*Math.sqrt(speed/20.0);
                     double sleeperDrive=sleeperRough*wheelLoad*Math.sqrt(speed/20.0);
-                    v=.035*railDrive+.085*rollRail.step(railDrive)
-                            +.052*rollWheel.step(wheelDrive)+.032*rollSleeper.step(sleeperDrive);
-                    // Wheel-order component follows actual rotational frequency, subordinate to roughness excitation.
-                    v+=.003*wheelLoad*Math.sqrt(speed/20.0)*Math.sin(2*Math.PI*wheelHz*8*t);
+                    // Rail rolling noise is dominated by rail/wheel structural response and sleeper-passing
+                    // excitation, not a broadband tyre-like hiss.
+                    double sleeperPass=speed/.60;
+                    double sleeperPhase=2*Math.PI*sleeperPass*t;
+                    double supportPulse=Math.pow(Math.max(0,Math.sin(sleeperPhase)),8);
+                    v=.018*railDrive+.095*rollRail.step(railDrive*.65+supportPulse*.22)
+                            +.038*rollWheel.step(wheelDrive*.55+supportPulse*.12)
+                            +.075*rollSleeper.step(sleeperDrive*.35+supportPulse*.42);
+                    v+=.006*wheelLoad*Math.sqrt(speed/20.0)
+                            *(Math.sin(2*Math.PI*wheelHz*8*t)+.35*Math.sin(2*Math.PI*wheelHz*16*t));
                 }
                 case RAIL_JOINT -> {
                     if(passHz>.001){
@@ -152,20 +159,20 @@ public final class PhysicalPcmSynthesizer {
                     if(s.compressorFlowM3s()>1e-6){
                         // Smooth shaft-order excitation plus load-dependent broadband mechanical vibration.
                         double loadRipple=.72+.28*flowLoad;
-                        double rpmJitter=1.0+.012*noiseAt(i/96,0xC04FL);
+                        double rpmJitter=1.0+.006*noiseAt(i/128,0xC04FL);
                         double instantaneousHz=compressorHz*rpmJitter;
                         compressorPhase+=instantaneousHz*dt;
                         double shaft=2*Math.PI*compressorPhase;
-                        double gear=Math.sin(shaft)+.30*Math.sin(2*shaft+.35)
-                                +.105*Math.sin(3*shaft+.8)+.035*Math.sin(4*shaft+1.1);
+                        double gear=Math.sin(shaft)+.24*Math.sin(2*shaft+.28)
+                                +.075*Math.sin(3*shaft+.65)+.025*Math.sin(4*shaft+.9);
                         double mechanicalNoise=noiseAt(i,0xC04F2L);
-                        compressorLow+=.035*(mechanicalNoise-compressorLow);
-                        double broadband=(mechanicalNoise-compressorLow)*(.12+.30*compressorLoad);
-                        double drive=gear*(.12+.16*compressorLoad)*loadRipple+broadband;
-                        v=.20*compressorBody.step(drive)
-                                +.105*compressorCasing.step(drive*.72)
-                                +.025*gear*compressorLoad*loadRipple
-                                +.018*broadband;
+                        compressorLow+=.025*(mechanicalNoise-compressorLow);
+                        double broadband=(mechanicalNoise-compressorLow)*(.025+.055*compressorLoad);
+                        double drive=gear*(.30+.24*compressorLoad)*loadRipple+broadband;
+                        v=.36*compressorBody.step(drive)
+                                +.075*compressorCasing.step(drive*.42)
+                                +.045*gear*compressorLoad*loadRipple
+                                +.006*broadband;
                     }
                 }
                 case BRAKE_AIR -> {
@@ -174,7 +181,13 @@ public final class PhysicalPcmSynthesizer {
                         brakeLow+=.16*(pneumaticNoise-brakeLow);
                         double flowScale=Math.sqrt(Math.min(1,pneumaticMassFlow/.012));
                         double turbulent=(pneumaticNoise-brakeLow)*flowScale;
-                        v=.16*turbulent+.16*brakePipe.step(turbulent)+.085*brakeValve.step(turbulent*.8);
+                        // Flow controls loudness; valve opening and mass flow shift the pipe/valve resonances.
+                        double flowPitch=Math.sqrt(Math.max(0,pneumaticMassFlow)/.012);
+                        brakePipe.retune(180+Math.min(520,flowPitch*520));
+                        brakeValve.retune(360+Math.min(1500,flowPitch*1500));
+                        double flowGain=flowScale*(.12+.88*valveOpening);
+                        v=flowGain*(.055*turbulent+.28*brakePipe.step(turbulent)
+                                +.12*brakeValve.step(turbulent*.55));
                     }
                 }
                 case SUSPENSION -> {
@@ -198,7 +211,6 @@ public final class PhysicalPcmSynthesizer {
                     double trackRoughness=(roughnessSample-suspensionRoughLow)*.72
                             +(suspensionRoughLow-suspensionRoughMid)*.28;
                     double roughnessDrive=trackRoughness*Math.sqrt(speed/20.0)*wheelLoad;
-                    double impact=n*Math.min(1,.08+Math.abs(accel)*.12+Math.abs(s.lateralVelocityMps())*.4);
                     // Two-stage vertical suspension: wheel/track -> bogie frame -> car body.
                     double primaryForce=primaryK*(trackZ-bogieZ)+primaryC*(trackV-bogieV);
                     double secondaryForce=secondaryK*(bogieZ-bodyZ)+secondaryC*(bogieV-bodyV);
@@ -206,33 +218,43 @@ public final class PhysicalPcmSynthesizer {
                     double bodyA=secondaryForce/bodyMass;
                     bogieV+=bogieA*dt; bogieZ+=bogieV*dt;
                     bodyV+=bodyA*dt; bodyZ+=bodyV*dt;
+                    // Excite damped body/bogie modes with filtered track input and measured lateral motion.
+                    double bodyInput=accel*.32+s.lateralVelocityMps()*1.8+s.lateralDisplacementM()*9;
+                    double modalInput=bodyInput*.45+roughnessDrive*.16
+                            +(bogieA*.012+bodyA*.035);
                     double response=0;
-                    for(int k=0;k<4;k++)response+=suspensionModes[k].step(
-                            bodyInput/(k+1.0)+impact*.10+roughnessDrive*(.28/(k+1.0)));
-                    v=.34*response+.22*(bogieA*.018+bodyA*.045);
+                    for(int k=0;k<4;k++){
+                        suspensionModes[k].retune(suspensionBase*(1+k*.92)
+                                +Math.abs(bogieA)*.08+Math.abs(bodyA)*.04);
+                        response+=suspensionModes[k].step(modalInput/(k+1.0));
+                    }
+                    v=.52*response+.16*(bogieA*.012+bodyA*.035);
                 }
                 case FLANGE -> {
                     if(squeal>.001){
-                        // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
-                        // Time-varying contact excitation modulates modal frequencies and broadband energy.
-                        double independentSlip=noiseAt(i,991);
-                        flangeSlipEnvelope+=.018*(Math.abs(independentSlip)-flangeSlipEnvelope);
+                        // Metallic wheel/rail contact tone: inharmonic, moving partials with a slow,
+                        // irregular amplitude envelope. Do not use broadband noise as the sound source.
                         double lateralSlipVelocity=creepage;
                         double frictionForce=s.friction()*s.normalForceN()
                                 *Math.tanh(lateralSlipVelocity/.08);
                         double frictionPower=frictionForce*Math.abs(lateralSlipVelocity);
                         double frictionDrive=clamp(frictionPower/1_800.0);
-                        double contactVariation=.55*independentSlip+.45*n;
-                        double stickSlip=(.58*contactVariation+.42*noiseAt(i,992))
-                                *(.18+.82*frictionDrive)*wheelLoad;
-                        double response=0;
+                        double contactMod=.72+.28*Math.sin(2*Math.PI*(.7+wheelHz*.11)*t);
+                        double metal=0;
+                        double[] weights={1.0,.48,.27};
                         for(int k=0;k<3;k++){
-                            double modalShift=1.0+.075*contactVariation+.035*frictionDrive*noiseAt(i,993+k);
-                            flangeModes[k].retune(flangeBaseModes[k]*modalShift);
-                            response+=flangeModes[k].step(stickSlip)/(k+1.0);
+                            double shift=1.0+.045*Math.sin(2*Math.PI*(.35+k*.13)*t+k*.8)
+                                    +.025*frictionDrive;
+                            double frequency=flangeBaseModes[k]*shift;
+                            flangePhase[k]+=frequency*dt;
+                            double partial=Math.sin(2*Math.PI*flangePhase[k]+k*.37);
+                            metal+=weights[k]*partial;
+                            flangeModes[k].retune(frequency);
+                            flangeModes[k].step(partial*frictionDrive*.12);
                         }
-                        double modulation=.62+.76*clamp(flangeSlipEnvelope*2.2);
-                        v=squeal*modulation*(.24*response+.075*stickSlip);
+                        double envelope=squeal*(.32+.68*frictionDrive)*contactMod;
+                        v=envelope*(.22*metal+.08*flangeModes[0].y1
+                                +.045*flangeModes[1].y1+.025*flangeModes[2].y1);
                     }
                 }
             }
