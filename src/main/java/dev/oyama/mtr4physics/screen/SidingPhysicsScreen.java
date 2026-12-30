@@ -50,7 +50,7 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         this(siding, previousScreen, carIndex, null);
     }
 
-    private SidingPhysicsScreen(Siding siding, ScreenExtension previousScreen, int carIndex,
+    SidingPhysicsScreen(Siding siding, ScreenExtension previousScreen, int carIndex,
                                 List<CarPhysicsConfig> existingCars) {
         super(previousScreen);
         this.siding = siding;
