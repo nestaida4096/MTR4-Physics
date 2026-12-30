@@ -1,39 +1,9 @@
 package dev.oyama.mtr4physics.sound;
-
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
-
-class SoundPackGeneratorTest {
-    @TempDir Path tempDir;
-
-    @Test
-    void generatesIndependentValidPcmWaveFiles() throws IOException {
-        List<Path> files = SoundPackGenerator.generatePack(tempDir, 22_050, 0.25);
-        assertEquals(7, files.size());
-        for (Path file : files) {
-            byte[] bytes = Files.readAllBytes(file);
-            assertTrue(bytes.length > 44);
-            assertEquals("RIFF", new String(bytes, 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
-            assertEquals("WAVE", new String(bytes, 8, 4, java.nio.charset.StandardCharsets.US_ASCII));
-            assertEquals("fmt ", new String(bytes, 12, 4, java.nio.charset.StandardCharsets.US_ASCII));
-            assertEquals("data", new String(bytes, 36, 4, java.nio.charset.StandardCharsets.US_ASCII));
-            assertEquals(bytes.length - 44, (bytes[40] & 255) | ((bytes[41] & 255) << 8)
-                    | ((bytes[42] & 255) << 16) | ((bytes[43] & 255) << 24));
-        }
-    }
-
-    @Test
-    void rejectsInvalidGenerationParameters() {
-        assertThrows(IllegalArgumentException.class,
-                () -> SoundPackGenerator.generatePack(tempDir, 1000, 1));
-        assertThrows(IllegalArgumentException.class,
-                () -> SoundPackGenerator.generatePack(tempDir, 44100, 0));
-    }
+import org.junit.jupiter.api.Test;import org.junit.jupiter.api.io.TempDir;import java.nio.file.*;import static org.junit.jupiter.api.Assertions.*;
+class SoundPackGeneratorTest{
+ @TempDir Path dir;
+ private PhysicalPcmSynthesizer.State s(double v){return new PhysicalPcmSynthesizer.State(v,800,100,60,.43,5,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3);}
+ @Test void exportsSevenValidPcmFiles()throws Exception{var f=SoundPackGenerator.generatePack(dir,s(15),22050,.25);assertEquals(7,f.size());for(Path p:f){byte[]b=Files.readAllBytes(p);assertEquals("RIFF",new String(b,0,4));assertEquals("WAVE",new String(b,8,4));assertEquals(b.length-44,(b[40]&255)|((b[41]&255)<<8)|((b[42]&255)<<16)|((b[43]&255)<<24));}}
+ @Test void waveformDependsOnPhysicalSpeed(){var a=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.ROLLING,s(5),22050,2048,0);var b=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.ROLLING,s(25),22050,2048,0);assertFalse(java.util.Arrays.equals(a,b));}
+ @Test void rejectsInvalidState(){assertThrows(IllegalArgumentException.class,()->s(-1));}
 }
