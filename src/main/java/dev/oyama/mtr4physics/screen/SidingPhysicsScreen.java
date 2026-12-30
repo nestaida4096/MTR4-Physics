@@ -2,6 +2,7 @@ package dev.oyama.mtr4physics.screen;
 
 import dev.oyama.mtr4physics.network.MTR4PhysicsClient;
 import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
+import dev.oyama.mtr4physics.physics.CarAcousticConfig;
 import dev.oyama.mtr4physics.physics.MotorType;
 import org.mtr.core.data.Siding;
 import org.mtr.mapping.holder.ClickableWidget;
@@ -112,6 +113,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         motorTypeButton.setMessage2(text(motorType == MotorType.AC_VVVF ? "mtr4physics.gui.motor_ac" : "mtr4physics.gui.motor_dc"));
         addChild(new ClickableWidget(motorizedButton));
         addChild(new ClickableWidget(motorTypeButton));
+        addChild(new ClickableWidget(button(left, top + 184, fieldWidth, 20,
+                "mtr4physics.gui.acoustic_parameters", ignored -> openAcousticEditor())));
 
         addChild(new ClickableWidget(button(12, height - 34, 72, 20, "mtr4physics.gui.cancel", ignored -> onClose2())));
         addChild(new ClickableWidget(button(width / 2 - 50, height - 34, 100, 20, "mtr4physics.gui.save", ignored -> saveAndClose())));
@@ -195,6 +198,16 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         graphicsHolder.drawText(mutableText("mtr4physics.gui.brake"), 12, 217, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
     }
 
+    private void openAcousticEditor() {
+        try {
+            captureCurrent();
+            MinecraftClient.getInstance().openScreen(new Screen(
+                    new CarAcousticScreen(siding, previousScreen, carIndex, workingCars)));
+        } catch (RuntimeException exception) {
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn("Could not open acoustic settings", exception);
+        }
+    }
+
     private void saveAndClose() {
         try {
             captureCurrent();
@@ -213,8 +226,9 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         int motors = Integer.parseInt(motorsPerBogie.getText2());
         int bogieCount = Integer.parseInt(bogies.getText2());
         double brakeKpa = Double.parseDouble(brakePressure.getText2());
+        CarAcousticConfig acoustics = workingCars.get(carIndex).acoustics();
         workingCars.set(carIndex, new CarPhysicsConfig(motorized, motorType, massKg, powerKw,
-                motorized ? motors : 0, bogieCount, brakeKpa));
+                motorized ? motors : 0, bogieCount, brakeKpa, acoustics));
     }
 
     private TextFieldWidgetExtension field(int x, int y, int fieldWidth, int fieldHeight,
