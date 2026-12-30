@@ -60,6 +60,23 @@ class TrainPhysicsTest {
     }
 
     @Test
+    void brakingOverridesTractionAndCanProduceDeceleration() {
+        var cars = List.of(motorCar(40_000, MotorType.AC_VVVF, 150));
+        double net = TrainPhysics.accelerationWithBrakingMps2(
+                cars, 10, 0.65, BrakeModel.Calibration.provisionalDefault());
+        assertTrue(net < 0, "Applied brake pressure must override traction");
+    }
+
+    @Test
+    void combinedAccelerationStillRespectsSidingTarget() {
+        var cars = List.of(new CarPhysicsConfig(true, MotorType.AC_VVVF,
+                40_000, 150, 4, 2, 0));
+        double net = TrainPhysics.accelerationWithBrakingMps2(
+                cars, 10, 0.4, BrakeModel.Calibration.provisionalDefault());
+        assertTrue(net <= 0.4);
+    }
+
+    @Test
     void invalidPhysicalValuesAreRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> new CarPhysicsConfig(true, MotorType.DC_SERIES, -1, 100, 4, 2, 300));
