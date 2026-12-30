@@ -1,10 +1,10 @@
 package dev.oyama.mtr4physics.sound;
 import java.io.IOException;import java.nio.file.Files;import java.nio.file.Path;import java.util.ArrayList;import java.util.List;
-/** WAV export from one explicit physical operating point, not canned oscillator presets. */
+/** WAV export of six physically-derived non-traction sound channels. */
 public final class SoundPackGenerator{
  private SoundPackGenerator(){}
  public static List<Path> generatePack(Path dir,PhysicalPcmSynthesizer.State state,int rate,double seconds)throws IOException{if(dir==null||!Double.isFinite(seconds)||seconds<.1||seconds>30)throw new IllegalArgumentException("invalid output/duration");Files.createDirectories(dir);int frames=(int)Math.round(rate*seconds);List<Path>files=new ArrayList<>();for(var c:PhysicalPcmSynthesizer.Channel.values()){byte[]pcm=PhysicalPcmSynthesizer.littleEndian(PhysicalPcmSynthesizer.render(c,state,rate,frames,0));Path p=dir.resolve(c.name().toLowerCase(java.util.Locale.ROOT)+".wav");write(p,pcm,rate);files.add(p);}return List.copyOf(files);}
  private static void write(Path p,byte[]d,int r)throws IOException{byte[]h=new byte[44];ascii(h,0,"RIFF");le32(h,4,36+d.length);ascii(h,8,"WAVE");ascii(h,12,"fmt ");le32(h,16,16);le16(h,20,1);le16(h,22,1);le32(h,24,r);le32(h,28,r*2);le16(h,32,2);le16(h,34,16);ascii(h,36,"data");le32(h,40,d.length);try(var o=Files.newOutputStream(p)){o.write(h);o.write(d);}}
  private static void ascii(byte[]a,int o,String s){for(int i=0;i<s.length();i++)a[o+i]=(byte)s.charAt(i);}private static void le16(byte[]a,int o,int v){a[o]=(byte)v;a[o+1]=(byte)(v>>>8);}private static void le32(byte[]a,int o,int v){for(int i=0;i<4;i++)a[o+i]=(byte)(v>>>(8*i));}
- public static void main(String[]a)throws IOException{var s=new PhysicalPcmSynthesizer.State(18,900,120,72,.43,5.2,25,320000,-18000,800000,.004,.008,.04,1.8,180,65000,.28);Path p=a.length==0?Path.of("build","generated-sounds"):Path.of(a[0]);generatePack(p,s,44100,2.5).forEach(System.out::println);}
+ public static void main(String[]a)throws IOException{var s=new PhysicalPcmSynthesizer.State(18,.43,25,320000,-18000,800000,.004,.008,.04,1.8,180,65000,.28);Path p=a.length==0?Path.of("build","generated-sounds"):Path.of(a[0]);generatePack(p,s,44100,2.5).forEach(System.out::println);}
 }
