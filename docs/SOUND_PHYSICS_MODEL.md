@@ -110,3 +110,27 @@ turnout topology, wheel modal data, friction-versus-slip measurements, brake
 valve orifice/opening curves, compressor speed/load curves, and per-vehicle
 suspension stiffness/damping. Without these data, a paper-faithful numerical
 prediction or absolute loudness claim would be misleading.
+
+
+## Current limitations and next implementation stages
+
+The current spatial roughness profile is deterministic procedural track input,
+not a measured or standards-calibrated roughness spectrum. Its correlation
+lengths are engineering placeholders. The four axle coordinates are likewise
+representative defaults, not vehicle-specific bogie geometry. They must become
+per-vehicle parameters before claiming vehicle-specific acoustic fidelity.
+
+The next stages should introduce (in order):
+
+1. Vehicle geometry input (axle positions, bogie centres, wheel load distribution).
+2. Coupled wheel/rail/track receptance filters and contact filtering for rolling
+   and joint impacts.
+3. A two-stage primary/secondary suspension model with bogie-frame and car-body
+   masses, spring rates and damping.
+4. A friction-creepage model with a calibrated friction law and wheel modal data
+   for curve squeal.
+5. Pneumatic valve opening and compressible mass-flow states for brake exhaust.
+6. Compressor shaft speed, compression order and mount transfer paths.
+
+These are staged reduced-order models. The current implementation does not
+claim full TWINS, measured roughness, or absolute sound-pressure-level accuracy.
