@@ -23,7 +23,12 @@ public final class WorldPhysicsSettingsStore {
             return new WorldPhysicsSettings();
         }
         String json = Files.readString(file, StandardCharsets.UTF_8);
-        WorldPhysicsSettings settings = GSON.fromJson(json, WorldPhysicsSettings.class);
+        WorldPhysicsSettings settings;
+        try {
+            settings = GSON.fromJson(json, WorldPhysicsSettings.class);
+        } catch (RuntimeException exception) {
+            throw new IOException("Physics settings JSON is malformed: " + file, exception);
+        }
         if (settings == null) {
             throw new IOException("Physics settings file is empty or invalid: " + file);
         }
