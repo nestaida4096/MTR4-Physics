@@ -89,7 +89,7 @@ public final class PhysicalPcmSynthesizer {
         double previousJointPhase = fract(phase0 * passHz);
         int previousJointNumber = (int) Math.floor(phase0 * passHz);
         double previousBranchAge = -1;
-        double compressorHz = clamp(4.0 + state.compressorFlowM3s() * 2200.0, 4.0, 42.0);
+        double compressorHz = Math.max(4.0, Math.min(42.0, 4.0 + state.compressorFlowM3s() * 2200.0));
         double compressorPhase = fract(phase0 * compressorHz);
         int previousCompressorCycle = (int) Math.floor(phase0 * compressorHz);
         double suspensionExcitation = Math.abs(state.lateralAccelerationMps2()) * 0.025
