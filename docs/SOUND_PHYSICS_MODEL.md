@@ -1,0 +1,112 @@
+# Physical sound model
+
+This document records the acoustic mechanisms used by the generated PCM channels.
+The implementation is a real-time, reduced-order approximation suitable for a
+Minecraft simulation. It is **not** a complete TWINS implementation and does
+not claim measured sound-pressure-level accuracy.
+
+## Model structure
+
+The renderer separates each sound into:
+
+1. physical excitation (surface roughness, impact, airflow, friction, or vehicle motion);
+2. a reduced-order response of the radiating structure (wheel, rail, sleeper,
+   compressor casing, valve/pipe, or car-body/suspension modes);
+3. bounded PCM output.
+
+The state supplied by the MTR adapter is sampled from vehicle speed, configured
+mass and brake-cylinder demand, and route geometry. Since MTR 4.0.5 does not
+expose a measured wheel/rail roughness spectrum, detailed wheel/rail mobility,
+compressor telemetry, or pneumatic reservoir state through the adapter, those
+inputs are represented by explicit engineering assumptions. The main-reservoir
+and compressor duty-cycle values are a reduced-order estimate, not MTR telemetry.
+
+## Channel models
+
+### Rolling noise
+
+A deterministic broadband roughness signal is shaped into low- and high-spatial-
+frequency components, then drives separate rail, wheel, and sleeper resonators.
+Amplitude depends on speed and normal wheel load. This follows the TWINS
+calculation structure: combined wheel/rail roughness, contact filtering,
+wheel/rail interaction, structural vibration and sound radiation. The current
+model uses representative modal filters rather than measured receptances.
+
+### Rail joints and turnouts
+
+Wheel passage frequency is calculated from speed divided by joint spacing.
+Each passage excites rail, wheel and sleeper modal responses. Turnout-like
+secondary impacts are added only when route geometry produces a non-zero
+branch factor. This is still a geometric proxy; it is not a direct read of MTR
+switch/frog topology or a measured joint profile.
+
+### Flange / curve squeal
+
+The renderer estimates lateral creepage from speed and route curvature, then
+gates a friction-induced stick-slip excitation by creepage, friction coefficient
+and normal load. Several wheel-mode resonators shape the resulting sound. This
+is a reduced-order transient model; a predictive squeal stability analysis
+would require measured wheel modes and a calibrated falling-friction law.
+
+### Compressor
+
+Compressor shaft-cycle pulses excite casing and body resonances, with gear
+orders and a small broadband mechanical component. Cycle frequency and load
+depend on the estimated compressor flow and reservoir pressure. The MTR adapter
+uses a simple reservoir-pressure hysteresis model because actual compressor
+telemetry is not available.
+
+### Brake exhaust / release
+
+A falling brake-cylinder pressure produces an exhaust-flow proxy. Broadband
+turbulence is passed through valve/pipe resonances. This avoids the old narrow,
+fixed high-frequency whistle. A full model would solve compressible,
+potentially choked flow through the actual valve geometry and its time-varying
+opening area; those dimensions are not supplied by MTR.
+
+### Suspension
+
+The route curvature produces lateral acceleration. A sprung-mass model advances
+body displacement and velocity; those state variables excite low-frequency
+structural resonators. The adapter uses a provisional per-mass stiffness and
+damping until vehicle-specific suspension parameters are available.
+
+## References
+
+- D. J. Thompson, B. Hemsworth and N. Vincent, “Experimental validation of the
+  TWINS prediction program for rolling noise, Part 1: Description of the model
+  and method,” *Journal of Sound and Vibration* 193(1), 1996,
+  https://doi.org/10.1006/jsvi.1996.0252
+- T. Kitagawa, “The Influence of Wheel and Track Parameters on Rolling Noise,”
+  *Quarterly Report of RTRI* 50(1), 2009,
+  https://doi.org/10.2219/rtriqr.50.32
+- D. J. Thompson, “Theoretical Modelling of Wheel-Rail Noise Generation,”
+  *Proceedings of the Institution of Mechanical Engineers, Part F* 205(2),
+  1991, https://doi.org/10.1243/PIME_PROC_1991_205_227_02
+- T. X. Wu and D. J. Thompson, “On the impact noise generation due to a wheel
+  passing over rail joints,” *Journal of Sound and Vibration* 267(3), 2003,
+  https://doi.org/10.1016/S0022-460X(03)00709-0
+- C. Glocker, E. Cataldi-Spinola and R. I. Leine, “Curve squealing of trains:
+  Measurement, modelling and simulation,” *Journal of Sound and Vibration*
+  324(1–2), 2009, https://doi.org/10.1016/j.jsv.2009.01.048
+- T. Piechowiak, “Pneumatic train brake simulation method,” *Vehicle System
+  Dynamics* 47(12), 2009, https://doi.org/10.1080/00423110802600946
+- S. Zhao et al., “Expansion-chamber muffler for impulse noise of pneumatic
+  frictional clutch and brake in mechanical presses,” *Applied Acoustics*
+  67(6), 2006, https://doi.org/10.1016/j.apacoust.2005.09.007
+- J. Rens, R. E. Clark and D. Howe, “Vibration analysis and control of
+  reciprocating air-compressors,” *International Journal of Applied
+  Electromagnetics and Mechanics* 15, 2002,
+  https://doi.org/10.3233/JAE-2002-448
+- M. Wang et al., “Estimation of vibration powers flowing to and out of a
+  high-speed train bogie frame assisted by time-domain response reconstruction,”
+  *Applied Acoustics*, 2022, https://doi.org/10.1016/j.apacoust.2021.108390
+
+## Calibration still required for research-grade fidelity
+
+The model should next be calibrated with representative wheel and rail roughness
+spectra, wheel/rail/track frequency-response functions, rail-joint geometry,
+turnout topology, wheel modal data, friction-versus-slip measurements, brake
+valve orifice/opening curves, compressor speed/load curves, and per-vehicle
+suspension stiffness/damping. Without these data, a paper-faithful numerical
+prediction or absolute loudness claim would be misleading.
