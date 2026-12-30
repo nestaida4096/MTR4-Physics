@@ -45,7 +45,8 @@ public final class WorldPhysicsSettingsManager {
                     settings.sidings().size());
         } catch (IOException exception) {
             settings = new WorldPhysicsSettings();
-            MTR4Physics.LOGGER.error("Could not load MTR4 Physics world settings; using defaults", exception);
+            store = null; // Preserve the unreadable file; do not overwrite it with defaults on shutdown.
+            MTR4Physics.LOGGER.error("Could not load MTR4 Physics world settings; using defaults for this session", exception);
         }
     }
 
