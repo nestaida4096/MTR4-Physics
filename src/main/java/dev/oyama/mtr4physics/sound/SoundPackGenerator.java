@@ -63,7 +63,7 @@ public final class SoundPackGenerator {
                 }
                 case 3 -> { // brake exhaust: filtered deterministic noise burst
                     noise = (noise * 25214903917L + 11) & ((1L << 48) - 1);
-                    double n = ((noise >>> 16) / 32768.0) - 1.0;
+                    double n = (((noise >>> 32) & 0xFFFF) / 32767.5) - 1.0;
                     envelope = Math.pow(Math.sin(Math.PI * progress), 2) * Math.exp(-progress * 1.4);
                     sample = n * envelope * 0.65;
                 }
