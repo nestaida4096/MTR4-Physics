@@ -40,21 +40,31 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
     private boolean loadedSnapshot;
 
     public SidingPhysicsScreen(Siding siding, ScreenExtension previousScreen, int carIndex) {
+        this(siding, previousScreen, carIndex, null);
+    }
+
+    private SidingPhysicsScreen(Siding siding, ScreenExtension previousScreen, int carIndex,
+                                List<CarPhysicsConfig> existingCars) {
         super(previousScreen);
         this.siding = siding;
         this.previousScreen = previousScreen;
         this.carIndex = Math.max(0, Math.min(carIndex, Math.max(0, siding.getVehicleCars().size() - 1)));
-        List<CarPhysicsConfig> cached = MTR4PhysicsClient.getCars(siding.getId());
         workingCars = new ArrayList<>();
-        if (cached.size() == siding.getVehicleCars().size()) {
-            workingCars.addAll(cached);
+        if (existingCars != null && existingCars.size() == siding.getVehicleCars().size()) {
+            workingCars.addAll(existingCars);
             loadedSnapshot = true;
         } else {
-            for (int i = 0; i < siding.getVehicleCars().size(); i++) {
-                workingCars.add(defaultConfig());
+            List<CarPhysicsConfig> cached = MTR4PhysicsClient.getCars(siding.getId());
+            if (cached.size() == siding.getVehicleCars().size()) {
+                workingCars.addAll(cached);
+                loadedSnapshot = true;
+            } else {
+                for (int i = 0; i < siding.getVehicleCars().size(); i++) {
+                    workingCars.add(defaultConfig());
+                }
             }
+            MTR4PhysicsClient.request(siding.getId());
         }
-        MTR4PhysicsClient.request(siding.getId());
     }
 
     @Override
@@ -143,7 +153,7 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
     private void openPage(int nextIndex) {
         if (nextIndex < 0 || nextIndex >= workingCars.size()) return;
         captureCurrent();
-        MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, previousScreen, nextIndex)));
+        MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, previousScreen, nextIndex, workingCars)));
     }
 
     private void saveAndClose() {
