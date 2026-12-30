@@ -20,10 +20,19 @@ public record CarPhysicsConfig(
         double motorPowerKwPerMotor,
         int motorsPerBogie,
         int bogieCount,
-        double brakeCylinderPressureKpa
+        double brakeCylinderPressureKpa,
+        CarAcousticConfig acoustics
 ) {
+    /** Backwards-compatible constructor for existing UI and older world settings. */
+    public CarPhysicsConfig(boolean motorized, MotorType motorType, double massKg,
+            double motorPowerKwPerMotor, int motorsPerBogie, int bogieCount,
+            double brakeCylinderPressureKpa) {
+        this(motorized, motorType, massKg, motorPowerKwPerMotor, motorsPerBogie,
+                bogieCount, brakeCylinderPressureKpa, CarAcousticConfig.defaults());
+    }
     public CarPhysicsConfig {
         Objects.requireNonNull(motorType, "motorType");
+        acoustics = acoustics == null ? CarAcousticConfig.defaults() : acoustics;
         requireFinitePositive(massKg, "massKg");
         requireFiniteNonNegative(motorPowerKwPerMotor, "motorPowerKwPerMotor");
         requireFiniteNonNegative(brakeCylinderPressureKpa, "brakeCylinderPressureKpa");
