@@ -2,6 +2,8 @@ package dev.oyama.mtr4physics.physics;
 
 import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.sound.SoundEventModel;
+import dev.oyama.mtr4physics.sound.PhysicalPcmSynthesizer;
+import dev.oyama.mtr4physics.sound.ClientPcmAudioEngine;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -75,6 +77,26 @@ public final class VehiclePhysicsRuntime {
             write(vehicle, "speed", Math.min(speedAfterMtr, candidateMPerMs));
 
             updateGeneratedSound(vehicle, speedMps, speedAfterMtr * 1000.0, railProgress, effective);
+            if (clientside) {
+                RuntimeState audioState = STATES.get(vehicle);
+                double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
+                double motorPowerW = effective.stream().filter(CarPhysicsConfig::motorized)
+                        .mapToDouble(car -> car.motorPowerKwPerMotor() * 1000.0
+                                * car.motorsPerBogie() * car.bogieCount()).sum();
+                double motorOmega = Math.max(1.0, speedMps / 0.43 * 5.2);
+                double torque = motorPowerW / motorOmega;
+                double current = motorPowerW / 600.0;
+                double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
+                double dt = Math.max(0.001, elapsedMillis / 1000.0);
+                double brakeRate = (brakePa - audioState.previousBrakePressureKpa * 1000.0) / dt;
+                audioState.previousBrakePressureKpa = brakePa / 1000.0;
+                PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
+                        Math.max(0, speedAfterMtr * 1000.0), torque, current, motorOmega * 4.0 / (2 * Math.PI),
+                        0.43, 5.2, 25.0, brakePa, brakeRate, 0, 0,
+                        0, 0, 0, 10_000, totalMass * 9.80665, 0.25);
+                ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
+                        coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
+            }
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
                 MTR4Physics.LOGGER.error("MTR vehicle physics adapter could not read or update the pinned Vehicle runtime; physics is disabled for this runtime class", exception);
@@ -99,6 +121,15 @@ public final class VehiclePhysicsRuntime {
         state.sound = SoundEventModel.evaluate(input);
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
+    }
+
+    private static double coordinate(Object target, String name) {
+        try {
+            Object value = read(target, name);
+            return value instanceof Number number ? number.doubleValue() : 0;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 0;
+        }
     }
 
     private static Object read(Object target, String name) throws ReflectiveOperationException {
