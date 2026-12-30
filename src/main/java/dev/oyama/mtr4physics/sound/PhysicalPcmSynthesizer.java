@@ -3,268 +3,162 @@ package dev.oyama.mtr4physics.sound;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/**
- * Reduced-order, physically parameterized sound synthesis.
- *
- * The source models follow the mechanisms described by TWINS-style wheel/rail
- * interaction, transient joint-impact models, friction-induced wheel modes and
- * pneumatic/structural vibration models. They are engineering approximations,
- * not a full finite-element or measured-roughness TWINS implementation.
- */
+/** State-dependent reduced-order wheel/rail, pneumatic and vehicle-structure sound model. */
 public final class PhysicalPcmSynthesizer {
-    public record State(
-            double speedMps, double wheelRadiusM, double jointSpacingM,
+    public record State(double speedMps, double wheelRadiusM, double jointSpacingM,
             double brakePressurePa, double brakePressureRatePaS,
             double compressorPressurePa, double compressorFlowM3s,
             double lateralDisplacementM, double lateralVelocityMps,
             double lateralAccelerationMps2, double curveRadiusM,
             double normalForceN, double friction, double branchFactor) {
         public State {
-            double[] values = {speedMps, wheelRadiusM, jointSpacingM, brakePressurePa,
-                    brakePressureRatePaS, compressorPressurePa, compressorFlowM3s,
-                    lateralDisplacementM, lateralVelocityMps, lateralAccelerationMps2,
-                    curveRadiusM, normalForceN, friction, branchFactor};
-            for (double value : values) {
-                if (!Double.isFinite(value)) throw new IllegalArgumentException("non-finite physical state");
-            }
-            if (speedMps < 0 || wheelRadiusM <= 0 || jointSpacingM <= 0
-                    || brakePressurePa < 0 || compressorPressurePa < 0
-                    || compressorFlowM3s < 0 || curveRadiusM <= 0
-                    || normalForceN < 0 || friction < 0
-                    || branchFactor < 0 || branchFactor > 1) {
+            double[] v = {speedMps,wheelRadiusM,jointSpacingM,brakePressurePa,brakePressureRatePaS,
+                    compressorPressurePa,compressorFlowM3s,lateralDisplacementM,lateralVelocityMps,
+                    lateralAccelerationMps2,curveRadiusM,normalForceN,friction,branchFactor};
+            for (double x : v) if (!Double.isFinite(x)) throw new IllegalArgumentException("non-finite physical state");
+            if (speedMps < 0 || wheelRadiusM <= 0 || jointSpacingM <= 0 || brakePressurePa < 0
+                    || compressorPressurePa < 0 || compressorFlowM3s < 0 || curveRadiusM <= 0
+                    || normalForceN < 0 || friction < 0 || branchFactor < 0 || branchFactor > 1)
                 throw new IllegalArgumentException("invalid physical state");
-            }
         }
     }
-
     public enum Channel { ROLLING, RAIL_JOINT, COMPRESSOR, BRAKE_AIR, SUSPENSION, FLANGE }
-
+    public record Metrics(double rms, double peak, double activeRatio, int zeroCrossings) {}
     private PhysicalPcmSynthesizer() {}
 
-    public static short[] render(Channel channel, State state, int sampleRate, int frames, double phase0) {
-        if (sampleRate < 8000 || sampleRate > 192000 || frames < 1 || !Double.isFinite(phase0)) {
+    public static short[] render(Channel channel, State s, int rate, int frames, double phase0) {
+        if (rate < 8000 || rate > 192000 || frames < 1 || !Double.isFinite(phase0))
             throw new IllegalArgumentException("invalid PCM format");
-        }
-        short[] output = new short[frames];
-        double dt = 1.0 / sampleRate;
-        double wheelLoad = Math.sqrt(state.normalForceN() / 60_000.0);
-        double speedScale = Math.sqrt(Math.max(0, state.speedMps()) / 20.0);
-        double passHz = state.speedMps() / state.jointSpacingM();
-        double brakeFlow = Math.max(0, -state.brakePressureRatePaS()) / 100_000.0;
-        double curvature = 1.0 / state.curveRadiusM();
-        double lateralCreepage = state.speedMps() * 2.5 * curvature;
-        double squealActivation = smoothstep(0.0015, 0.025, lateralCreepage)
-                * smoothstep(0.05, 0.45, state.friction())
-                * Math.min(1.0, wheelLoad);
-
-        Resonator rollRail = new Resonator(720, 3.2, sampleRate);
-        Resonator rollWheel = new Resonator(1180, 4.0, sampleRate);
-        Resonator rollSleeper = new Resonator(185, 2.0, sampleRate);
-        Resonator jointRail = new Resonator(430, 5.0, sampleRate);
-        Resonator jointWheel = new Resonator(980, 4.5, sampleRate);
-        Resonator jointSleeper = new Resonator(145, 2.2, sampleRate);
-        Resonator[] branchModes = {
-                new Resonator(610, 5.0, sampleRate),
-                new Resonator(1320, 4.0, sampleRate),
-                new Resonator(2180, 3.5, sampleRate)
-        };
-        Resonator compressorBody = new Resonator(92, 3.0, sampleRate);
-        Resonator compressorCasing = new Resonator(245, 4.0, sampleRate);
-        Resonator brakePipe = new Resonator(360, 2.0, sampleRate);
-        Resonator brakeValve = new Resonator(940, 1.8, sampleRate);
-        Resonator[] suspensionModes = {
-                new Resonator(18, 2.2, sampleRate),
-                new Resonator(34, 2.8, sampleRate),
-                new Resonator(68, 3.0, sampleRate),
-                new Resonator(112, 2.0, sampleRate)
-        };
-        Resonator[] flangeModes = {
-                new Resonator(760, 7.0, sampleRate),
-                new Resonator(1460, 6.0, sampleRate),
-                new Resonator(2380, 5.0, sampleRate),
-                new Resonator(3650, 4.0, sampleRate)
-        };
-
-        double rollLow = 0, rollHigh = 0, brakeLow = 0, compressorLow = 0;
-        double previousJointPhase = fract(phase0 * passHz);
-        int previousJointNumber = (int) Math.floor(phase0 * passHz);
-        double previousBranchAge = -1;
-        double compressorHz = Math.max(4.0, Math.min(42.0, 4.0 + state.compressorFlowM3s() * 2200.0));
-        double compressorPhase = fract(phase0 * compressorHz);
-        int previousCompressorCycle = (int) Math.floor(phase0 * compressorHz);
-        double suspensionExcitation = Math.abs(state.lateralAccelerationMps2()) * 0.025
-                + Math.abs(state.lateralVelocityMps()) * 0.8
-                + Math.abs(state.lateralDisplacementM()) * 5.0;
-        double flangePhase = 0;
-
-        for (int i = 0; i < frames; i++) {
-            double time = phase0 + i * dt;
-            double noise = noiseAt(i, channel.ordinal() * 7919L + 17L);
-            double value = 0;
-
-            switch (channel) {
+        short[] out = new short[frames];
+        double dt=1.0/rate, speed=s.speedMps(), wheelLoad=Math.sqrt(s.normalForceN()/60000.0);
+        double speedNorm=clamp(speed/45.0), wheelHz=speed/(2*Math.PI*s.wheelRadiusM());
+        double curvature=1.0/s.curveRadiusM();
+        double creepage=speed*2.5*curvature;
+        double squeal=smoothstep(.001,.035,creepage)*smoothstep(.04,.55,s.friction())*clamp(wheelLoad);
+        double passHz=speed/s.jointSpacingM();
+        double brakeFlow=Math.max(0,-s.brakePressureRatePaS())/100000.0;
+        double compressorHz=clampRange(4.0+s.compressorFlowM3s()*2200.0,4,42);
+        double pressureRatio=(s.compressorPressurePa()+101325.0)/101325.0;
+        double compressorLoad=clamp(Math.log(Math.max(1,pressureRatio))/Math.log(9));
+        // Modal frequencies move with speed, wheel rotation, curvature and pneumatic state.
+        Resonator rollRail=new Resonator(520+wheelHz*13+speedNorm*170,3.2,rate);
+        Resonator rollWheel=new Resonator(780+wheelHz*21+speedNorm*260,4.0,rate);
+        Resonator rollSleeper=new Resonator(125+speedNorm*45,2.0,rate);
+        Resonator jointRail=new Resonator(300+speedNorm*260,5.0,rate);
+        Resonator jointWheel=new Resonator(650+wheelHz*17+speedNorm*420,4.5,rate);
+        Resonator jointSleeper=new Resonator(95+speedNorm*65,2.2,rate);
+        Resonator[] branchModes={new Resonator(470+speedNorm*230,5,rate),
+                new Resonator(950+wheelHz*9,4,rate),new Resonator(1550+speedNorm*600,3.5,rate)};
+        Resonator compressorBody=new Resonator(65+compressorHz*1.8,3,rate);
+        Resonator compressorCasing=new Resonator(150+compressorHz*4.2,4,rate);
+        Resonator brakePipe=new Resonator(230+Math.min(240,Math.sqrt(brakeFlow)*110),2.2,rate);
+        Resonator brakeValve=new Resonator(520+Math.min(650,brakeFlow*210),1.9,rate);
+        double suspensionBase=clampRange(16+Math.abs(s.lateralAccelerationMps2())*1.8
+                +Math.abs(s.lateralVelocityMps())*7,14,48);
+        Resonator[] suspensionModes={new Resonator(suspensionBase,2.2,rate),
+                new Resonator(suspensionBase*1.85,2.8,rate),
+                new Resonator(suspensionBase*3.3,3,rate),
+                new Resonator(95+speedNorm*30,2,rate)};
+        double flangeBase=clampRange(430+wheelHz*24+creepage*9500,350,4200);
+        Resonator[] flangeModes={new Resonator(flangeBase,5,rate),
+                new Resonator(clampRange(flangeBase*1.72,500,6500),4.5,rate),
+                new Resonator(clampRange(flangeBase*2.55,700,8500),3.8,rate)};
+        double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
+        int prevJoint=(int)Math.floor(phase0*passHz);
+        int prevCompressor=(int)Math.floor(phase0*compressorHz);
+        double prevBranchAge=-1;
+        for(int i=0;i<frames;i++){
+            double t=phase0+i*dt, n=noiseAt((long)Math.floor(t*rate),channel.ordinal()*7919L+17);
+            double v=0;
+            switch(channel){
                 case ROLLING -> {
-                    // A shaped roughness spectrum excites wheel, rail and sleeper modes.
-                    // The contact patch suppresses the highest spatial frequencies.
-                    double roughness = noise;
-                    rollLow += 0.075 * (roughness - rollLow);
-                    rollHigh += 0.34 * (roughness - rollHigh);
-                    double contactFiltered = 0.72 * rollLow + 0.28 * rollHigh;
-                    double excitation = contactFiltered * wheelLoad * speedScale;
-                    value = 0.105 * excitation
-                            + 0.075 * rollRail.step(excitation)
-                            + 0.050 * rollWheel.step(excitation * 0.82)
-                            + 0.025 * rollSleeper.step(excitation * 0.48);
-                    // Wheel rotational orders are deliberately subordinate to roughness noise.
-                    double wheelHz = state.speedMps() / (2.0 * Math.PI * state.wheelRadiusM());
-                    value += 0.008 * wheelLoad * speedScale
-                            * Math.sin(2 * Math.PI * wheelHz * 8.0 * time);
+                    rollLow+=.055*(n-rollLow); rollMid+=.24*(n-rollMid);
+                    double contact=.68*rollLow+.32*(n-rollMid);
+                    double excitation=contact*wheelLoad*Math.sqrt(speed/20.0);
+                    v=.065*excitation+.12*rollRail.step(excitation)
+                            +.075*rollWheel.step(excitation*.8)+.045*rollSleeper.step(excitation*.5);
+                    // Wheel-order component follows actual rotational frequency, kept below broadband rolling noise.
+                    v+=.004*wheelLoad*Math.sqrt(speed/20.0)*Math.sin(2*Math.PI*wheelHz*8*t);
                 }
                 case RAIL_JOINT -> {
-                    if (passHz > 0.001) {
-                        int jointNumber = (int) Math.floor(time * passHz);
-                        double phase = fract(time * passHz);
-                        boolean impact = jointNumber != previousJointNumber;
-                        double impulse = impact ? 1.0 : 0.0;
-                        previousJointNumber = jointNumber;
-                        double jointSeverity = wheelLoad * clamp(state.speedMps() / 12.0)
-                                * (0.35 + 0.65 * clamp(state.jointSpacingM() / 25.0));
-                        double ringing = jointRail.step(impulse * jointSeverity)
-                                + 0.68 * jointWheel.step(impulse * jointSeverity)
-                                + 0.42 * jointSleeper.step(impulse * jointSeverity);
-                        value = 0.32 * ringing;
-                        if (state.branchFactor() > 0) {
-                            double[] delays = {0.014, 0.031, 0.052};
-                            double[] weights = {0.72, 0.48, 0.30};
-                            double branchImpulse = 0;
-                            for (int k = 0; k < delays.length; k++) {
-                                double age = phase / passHz - delays[k];
-                                if (age >= 0 && age < 0.008) {
-                                    branchImpulse += weights[k] * (1.0 - age / 0.008);
-                                }
-                            }
-                            double branch = 0;
-                            for (int k = 0; k < branchModes.length; k++) {
-                                branch += branchModes[k].step(branchImpulse * jointSeverity)
-                                        * (0.5 / (k + 1));
-                            }
-                            value += 0.24 * state.branchFactor() * branch;
+                    if(passHz>.001){
+                        int joint=(int)Math.floor(t*passHz);
+                        double impulse=joint!=prevJoint?1:0; prevJoint=joint;
+                        double severity=wheelLoad*clamp(speed/12.0)*(0.4+.6*clamp(s.jointSpacingM()/25));
+                        v=.62*(jointRail.step(impulse*severity)+.7*jointWheel.step(impulse*severity)
+                                +.48*jointSleeper.step(impulse*severity));
+                        if(impulse>0) prevBranchAge=0;
+                        if(prevBranchAge>=0){
+                            double burst=0;
+                            double[] delay={.014,.031,.052},weight={.72,.48,.30};
+                            for(int k=0;k<3;k++){double age=prevBranchAge-delay[k];
+                                if(age>=0&&age<.012)burst+=weight[k]*(1-age/.012);}
+                            double branch=0;
+                            for(int k=0;k<3;k++)branch+=branchModes[k].step(burst*severity)/(k+1.0);
+                            v+=.32*s.branchFactor()*branch;
+                            prevBranchAge+=dt;
+                            if(prevBranchAge>.09)prevBranchAge=-1;
                         }
                     }
                 }
                 case COMPRESSOR -> {
-                    if (state.compressorFlowM3s() > 1.0e-6) {
-                        int cycle = (int) Math.floor(time * compressorHz);
-                        double phase = fract(time * compressorHz);
-                        double pulse = cycle != previousCompressorCycle ? 1.0 : 0.0;
-                        previousCompressorCycle = cycle;
-                        double pressureRatio = Math.max(1.0,
-                                (state.compressorPressurePa() + 101_325.0) / 101_325.0);
-                        double load = clamp(Math.log(pressureRatio) / Math.log(9.0));
-                        double piston = pulse * (0.65 + 0.35 * load);
-                        double gear = Math.sin(2 * Math.PI * compressorHz * time)
-                                + 0.28 * Math.sin(4 * Math.PI * compressorHz * time + 0.3)
-                                + 0.12 * Math.sin(6 * Math.PI * compressorHz * time + 0.7);
-                        compressorLow += 0.18 * (noise - compressorLow);
-                        value = 0.12 * compressorBody.step(piston)
-                                + 0.075 * compressorCasing.step(piston * 0.7)
-                                + 0.035 * gear * load
-                                + 0.018 * compressorLow * load;
+                    if(s.compressorFlowM3s()>1e-6){
+                        int cycle=(int)Math.floor(t*compressorHz);
+                        double pulse=cycle!=prevCompressor?1:0;prevCompressor=cycle;
+                        double gear=Math.sin(2*Math.PI*compressorHz*t)
+                                +.22*Math.sin(4*Math.PI*compressorHz*t+.4);
+                        compressorLow+=.12*(n-compressorLow);
+                        v=.22*compressorBody.step(pulse*(.7+.3*compressorLoad))
+                                +.12*compressorCasing.step(pulse)
+                                +.018*gear*compressorLoad+.012*compressorLow*compressorLoad;
                     }
                 }
                 case BRAKE_AIR -> {
-                    if (brakeFlow > 1.0e-5) {
-                        // Turbulent exhaust is broadband; valve and pipe resonances colour it.
-                        brakeLow += 0.22 * (noise - brakeLow);
-                        double highPassed = noise - brakeLow;
-                        double flowScale = Math.sqrt(Math.min(1.0, brakeFlow / 0.8));
-                        double valveExcitation = highPassed * flowScale;
-                        value = 0.105 * valveExcitation
-                                + 0.085 * brakePipe.step(valveExcitation)
-                                + 0.055 * brakeValve.step(valveExcitation * 0.7);
+                    if(brakeFlow>1e-5){
+                        brakeLow+=.16*(n-brakeLow);
+                        double turbulent=(n-brakeLow)*Math.sqrt(Math.min(1,brakeFlow/.8));
+                        v=.16*turbulent+.16*brakePipe.step(turbulent)+.085*brakeValve.step(turbulent*.8);
                     }
                 }
                 case SUSPENSION -> {
-                    double baseExcitation = (state.lateralAccelerationMps2() * 0.18
-                            + state.lateralVelocityMps() * 1.6
-                            + state.lateralDisplacementM() * 9.0);
-                    double impactNoise = noise * Math.min(1.0, suspensionExcitation * 0.15);
-                    double response = 0;
-                    for (int k = 0; k < suspensionModes.length; k++) {
-                        response += suspensionModes[k].step(baseExcitation * (0.8 / (k + 1))
-                                + impactNoise * 0.12);
-                    }
-                    value = 0.20 * response;
+                    double accel=s.lateralAccelerationMps2();
+                    double bodyInput=accel*.22+s.lateralVelocityMps()*2.4+s.lateralDisplacementM()*13;
+                    double impact=n*Math.min(1,.08+Math.abs(accel)*.12+Math.abs(s.lateralVelocityMps())*.4);
+                    double response=0;
+                    for(int k=0;k<4;k++)response+=suspensionModes[k].step(bodyInput/(k+1.0)+impact*.16);
+                    v=.34*response;
                 }
                 case FLANGE -> {
-                    if (squealActivation > 0.001) {
-                        // Frictional stick-slip excites several wheel modes; frequency and
-                        // amplitude vary with creepage instead of using a fixed mosquito tone.
-                        double modulation = 1.0 + 0.035 * Math.sin(2 * Math.PI * 7.3 * time);
-                        double frictionNoise = noise * (0.18 + 0.22 * squealActivation);
-                        double response = 0;
-                        for (int k = 0; k < flangeModes.length; k++) {
-                            response += flangeModes[k].step(frictionNoise
-                                    + Math.sin(2 * Math.PI * (k + 1) * 17.0 * time) * 0.05)
-                                    / (k + 1.0);
-                        }
-                        flangePhase += 2 * Math.PI * (540 + 3600 * squealActivation) * dt;
-                        value = squealActivation * modulation
-                                * (0.12 * response + 0.025 * Math.sin(flangePhase));
+                    if(squeal>.001){
+                        // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
+                        double stickSlip=n*(.45+.55*squeal)+noiseAt((long)Math.floor(t*rate),991)*.22;
+                        double response=0;
+                        for(int k=0;k<3;k++)response+=flangeModes[k].step(stickSlip*wheelLoad)/(k+1.0);
+                        double modulation=.65+.35*Math.sin(2*Math.PI*(2+wheelHz*.7)*t);
+                        v=squeal*modulation*(.30*response+.045*stickSlip);
                     }
                 }
             }
-
-            // Soft limiting preserves transients without the hard clipping of the old renderer.
-            output[i] = (short) Math.round(Math.tanh(value * 1.7) * 32767.0);
+            out[i]=(short)Math.round(Math.tanh(v*1.8)*32767);
         }
-        return output;
+        return out;
     }
 
-    private static double noiseAt(int index, long seed) {
-        long x = (index + 1L) * 0x9E3779B97F4A7C15L ^ seed;
-        x ^= x >>> 30;
-        x *= 0xBF58476D1CE4E5B9L;
-        x ^= x >>> 27;
-        x *= 0x94D049BB133111EBL;
-        x ^= x >>> 31;
-        return ((x >>> 40) / (double) (1L << 24)) * 2.0 - 1.0;
+    public static Metrics measure(short[] samples){
+        if(samples.length==0)return new Metrics(0,0,0,0);
+        double sum=0;int peak=0,active=0,cross=0;
+        for(int i=0;i<samples.length;i++){int x=Math.abs((int)samples[i]);peak=Math.max(peak,x);sum+=(double)x*x;
+            if(x>=96)active++;if(i>0&&((samples[i-1]<0&&samples[i]>=0)||(samples[i-1]>=0&&samples[i]<0)))cross++;}
+        return new Metrics(Math.sqrt(sum/samples.length)/32768.0,peak/32768.0,active/(double)samples.length,cross);
     }
-
-    private static double fract(double value) { return value - Math.floor(value); }
-    private static double clamp(double value) { return Math.max(0, Math.min(1, value)); }
-    private static double smoothstep(double low, double high, double value) {
-        double x = clamp((value - low) / (high - low));
-        return x * x * (3.0 - 2.0 * x);
+    private static long noiseAt(long index,long seed){long x=(index+1)*0x9E3779B97F4A7C15L^seed;x^=x>>>30;x*=0xBF58476D1CE4E5B9L;x^=x>>>27;x*=0x94D049BB133111EBL;x^=x>>>31;return (long)(((x>>>40)/(double)(1L<<24))*2-1)*1L;}
+    private static double clamp(double x){return Math.max(0,Math.min(1,x));}
+    private static double clampRange(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
+    private static double smoothstep(double a,double b,double x){double q=clamp((x-a)/(b-a));return q*q*(3-2*q);}
+    private static final class Resonator{
+        final double c,r2,g;double y1,y2,prev;
+        Resonator(double f,double q,int rate){double r=Math.exp(-Math.PI*f/(q*rate)),w=2*Math.PI*f/rate;c=2*r*Math.cos(w);r2=r*r;g=2*(1-r)*Math.sin(w);}
+        double step(double x){double dx=x-prev;prev=x;double y=g*dx+c*y1-r2*y2;y2=y1;y1=y;return y;}
     }
-
-    private static final class Resonator {
-        private final double coefficient;
-        private final double radiusSquared;
-        private final double inputGain;
-        private double y1, y2, previousInput;
-        private Resonator(double frequency, double q, int sampleRate) {
-            double radius = Math.exp(-Math.PI * frequency / (q * sampleRate));
-            double omega = 2.0 * Math.PI * frequency / sampleRate;
-            coefficient = 2.0 * radius * Math.cos(omega);
-            radiusSquared = radius * radius;
-            inputGain = 2.0 * (1.0 - radius) * Math.sin(omega);
-        }
-        private double step(double input) {
-            // Differentiated excitation rejects static offsets while preserving
-            // transient impacts and broadband vibration around the modal frequency.
-            double excitation = input - previousInput;
-            previousInput = input;
-            double result = inputGain * excitation + coefficient * y1 - radiusSquared * y2;
-            y2 = y1;
-            y1 = result;
-            return result;
-        }
-    }
-
-    public static byte[] littleEndian(short[] samples) {
-        ByteBuffer buffer = ByteBuffer.allocate(samples.length * 2).order(ByteOrder.LITTLE_ENDIAN);
-        for (short sample : samples) buffer.putShort(sample);
-        return buffer.array();
-    }
+    public static byte[] littleEndian(short[] samples){ByteBuffer b=ByteBuffer.allocate(samples.length*2).order(ByteOrder.LITTLE_ENDIAN);for(short s:samples)b.putShort(s);return b.array();}
 }
