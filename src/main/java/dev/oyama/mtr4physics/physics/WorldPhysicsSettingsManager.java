@@ -7,6 +7,7 @@ import net.minecraft.util.WorldSavePath;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 /** Server-authoritative access point for per-world physics settings. */
 public final class WorldPhysicsSettingsManager {
@@ -23,6 +24,11 @@ public final class WorldPhysicsSettingsManager {
 
     public static synchronized List<CarPhysicsConfig> getCars(String sidingId) {
         return settings == null ? List.of() : settings.getCars(sidingId);
+    }
+
+    /** Immutable snapshot used to prime client-side prediction when a player joins. */
+    public static synchronized Map<String, List<CarPhysicsConfig>> getAllCars() {
+        return settings == null ? Map.of() : settings.sidings();
     }
 
     /** Persists before returning; on failure the in-memory change is rolled back. */
