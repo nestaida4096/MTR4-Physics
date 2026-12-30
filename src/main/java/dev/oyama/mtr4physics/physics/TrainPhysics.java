@@ -36,6 +36,32 @@ public final class TrainPhysics {
         return Math.min(accelerationTargetMps2, netForce / mass);
     }
 
+    /**
+     * Computes the net longitudinal acceleration with traction and pneumatic
+     * braking applied together. The Siding acceleration target remains an
+     * upper bound; brake force takes precedence and may produce deceleration.
+     */
+    public static double accelerationWithBrakingMps2(
+            List<CarPhysicsConfig> cars,
+            double speedMps,
+            double accelerationTargetMps2,
+            BrakeModel.Calibration brakeCalibration
+    ) {
+        validateCars(cars);
+        if (!Double.isFinite(speedMps) || speedMps < 0
+                || !Double.isFinite(accelerationTargetMps2) || accelerationTargetMps2 < 0
+                || brakeCalibration == null) {
+            throw new IllegalArgumentException("Invalid speed, acceleration target, or brake calibration");
+        }
+
+        double mass = totalMassKg(cars);
+        double tractionForce = TractionModel.availableTractiveEffortNewtons(cars, speedMps);
+        double brakeDeceleration = BrakeModel.brakingDecelerationMps2(cars, brakeCalibration);
+        double rollingResistance = mass * GRAVITY * DEFAULT_ROLLING_RESISTANCE_COEFFICIENT;
+        double netAcceleration = (tractionForce - rollingResistance) / mass - brakeDeceleration;
+        return Math.min(accelerationTargetMps2, netAcceleration);
+    }
+
     private static void validateCars(List<CarPhysicsConfig> cars) {
         if (cars == null || cars.isEmpty() || cars.stream().anyMatch(car -> car == null)) {
             throw new IllegalArgumentException("At least one valid car configuration is required");
