@@ -51,6 +51,22 @@ class SoundPackGeneratorTest {
             assertTrue(m.activeRatio()>0,"no active samples: "+channel);
         }
     }
+    @Test void jointImpactHasAResonantTailRatherThanASingleSampleClick() {
+        var state=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
+        short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,state,22050,66150,0);
+        // At 18 m/s and 25 m spacing the first event is near 1.39 s.
+        int start=(int)(1.405*22050), end=(int)(1.455*22050);
+        short[] tail=java.util.Arrays.copyOfRange(samples,start,end);
+        assertTrue(rms(tail)>0.00005,"joint impact has no audible resonant tail: "+PhysicalPcmSynthesizer.measure(tail));
+    }
+    @Test void suspensionRespondsToSpeedDependentTrackRoughness() {
+        var slow=new PhysicalPcmSynthesizer.State(8,.43,25,300000,-10000,700000,.003,.001,.002,.08,150,60000,.3,0);
+        var fast=new PhysicalPcmSynthesizer.State(28,.43,25,300000,-10000,700000,.003,.001,.002,.08,150,60000,.3,0);
+        short[] a=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.SUSPENSION,slow,22050,22050,0);
+        short[] b=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.SUSPENSION,fast,22050,22050,0);
+        assertTrue(rms(a)>0.00001,"slow-speed suspension roughness is inaudible");
+        assertTrue(rms(b)>rms(a),"suspension roughness does not respond to speed");
+    }
     @Test void brakeExhaustIsBroadbandRatherThanOnePureTone() {
         var state=new PhysicalPcmSynthesizer.State(0,.43,25,120000,-30000,700000,.003,.008,.04,1.8,150,65000,.28,0);
         short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,state,22050,8192,0);
