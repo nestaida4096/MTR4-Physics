@@ -69,15 +69,17 @@ public final class LateralMotionRuntime {
 
     private static double sampleCurveAcceleration(Object vehicle, double progress, double speedMps)
             throws ReflectiveOperationException {
-        Method positionMethod = findMethod(vehicle.getClass(), "getPositionAndTiltAngle", 2);
+        // MTR 4.0.5 exposes this as a private helper on Vehicle; the pinned
+        // binary inspection confirms getPosition(double, DoubleArrayList).
+        Method positionMethod = findMethod(vehicle.getClass(), "getPosition", 2);
         Object first = positionMethod.invoke(vehicle, progress - 1.0, null);
         Object middle = positionMethod.invoke(vehicle, progress, null);
         Object last = positionMethod.invoke(vehicle, progress + 1.0, null);
         if (first == null || middle == null || last == null) return 0;
 
-        double[] p0 = xyz(read(first, "position"));
-        double[] p1 = xyz(read(middle, "position"));
-        double[] p2 = xyz(read(last, "position"));
+        double[] p0 = xyz(first);
+        double[] p1 = xyz(middle);
+        double[] p2 = xyz(last);
         double ax = p1[0] - p0[0];
         double az = p1[2] - p0[2];
         double bx = p2[0] - p1[0];
@@ -87,9 +89,9 @@ public final class LateralMotionRuntime {
                 * Math.hypot(p2[0] - p0[0], p2[2] - p0[2]);
         if (denominator < 1.0E-8) return 0;
         double curvature = 2 * cross / denominator;
-        double cant = ((Number) read(middle, "tiltAngle")).doubleValue();
-        cant = Math.max(-0.25, Math.min(0.25, cant));
-        double acceleration = speedMps * speedMps * curvature - 9.80665 * Math.tan(cant);
+        // The pinned MTR 4.0.5 helper returns track position but does not
+        // expose cant in its public API; cant compensation is therefore zero.
+        double acceleration = speedMps * speedMps * curvature;
         return Double.isFinite(acceleration) ? acceleration : 0;
     }
 
