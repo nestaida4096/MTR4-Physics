@@ -157,7 +157,7 @@ public final class PhysicalPcmSynthesizer {
     private static double smoothstep(double a,double b,double x){double q=clamp((x-a)/(b-a));return q*q*(3-2*q);}
     private static final class Resonator{
         final double c,r2,g;double y1,y2,prev;
-        Resonator(double f,double q,int rate){double r=Math.exp(-Math.PI*f/(q*rate)),w=2*Math.PI*f/rate;c=2*r*Math.cos(w);r2=r*r;g=2*(1-r)*Math.sin(w);}
+        Resonator(double f,double q,int rate){double r=Math.exp(-Math.PI*f/(q*rate)),w=2*Math.PI*f/rate;c=2*r*Math.cos(w);r2=r*r;g=2*(1-r);}
         double step(double x){double dx=x-prev;prev=x;double y=g*dx+c*y1-r2*y2;y2=y1;y1=y;return y;}
     }
     public static byte[] littleEndian(short[] samples){ByteBuffer b=ByteBuffer.allocate(samples.length*2).order(ByteOrder.LITTLE_ENDIAN);for(short s:samples)b.putShort(s);return b.array();}
