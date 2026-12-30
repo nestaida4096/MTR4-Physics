@@ -52,11 +52,11 @@ public final class PhysicalPcmSynthesizer {
         double creepage=speed*2.5*curvature;
         double squeal=smoothstep(.001,.035,creepage)*smoothstep(.04,.55,s.friction())*clamp(wheelLoad);
         double passHz=speed/s.jointSpacingM();
+        CarAcousticConfig acoustic=s.carAcoustics().get(0);
         double brakeFlow=Math.max(0,-s.brakePressureRatePaS())/100000.0;
         double valveOpening=clamp(brakeFlow/2.5);
         double pneumaticMassFlow=compressibleMassFlow(s.brakePressurePa()+101325.0,101325.0,
                 acoustic.brakeValveAreaM2()*valveOpening,acoustic.brakeValveDischargeCoefficient());
-        CarAcousticConfig acoustic=s.carAcoustics().get(0);
         double flowLoad=clamp(s.compressorFlowM3s()/.0045);
         double compressorHz=acoustic.compressorRatedRpm()/60.0*(.82+.18*flowLoad);
         double pressureRatio=(s.compressorPressurePa()+101325.0)/101325.0;
