@@ -32,6 +32,23 @@ class WorldPhysicsSettingsStoreTest {
     }
 
     @Test
+    void persistsPerCarAcousticGeometryAndComponentParameters() throws IOException {
+        WorldPhysicsSettingsStore store = new WorldPhysicsSettingsStore(temporaryDirectory);
+        WorldPhysicsSettings settings = new WorldPhysicsSettings();
+        CarAcousticConfig acoustic = new CarAcousticConfig(
+                List.of(-8.0, -5.0, 5.0, 8.0), List.of(-6.5, 6.5),
+                2800, 1_350_000, 19_000, 710_000, 31_000,
+                2.1e-4, .76, 1620, .72);
+        CarPhysicsConfig car = new CarPhysicsConfig(true, MotorType.AC_VVVF,
+                34_000, 200, 4, 2, 360, acoustic);
+        settings.setCars("acoustic-test", List.of(car));
+        store.save(settings);
+
+        CarPhysicsConfig loaded = store.load().getCars("acoustic-test").get(0);
+        assertEquals(acoustic, loaded.acoustics());
+    }
+
+    @Test
     void removesSidingAndPersistsRemoval() throws IOException {
         WorldPhysicsSettingsStore store = new WorldPhysicsSettingsStore(temporaryDirectory);
         WorldPhysicsSettings settings = new WorldPhysicsSettings();
