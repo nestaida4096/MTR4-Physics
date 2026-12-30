@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "mtr4physics",
+  "version": "${version}",
+  "name": "MTR4 Physics",
+  "description": "Per-car traction, braking, suspension and dynamic sound simulation for MTR 4.",
+  "authors": ["Oyama142857"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.oyama.mtr4physics.MTR4Physics"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "mtr": ">=4.0.5"
+  }
+}
