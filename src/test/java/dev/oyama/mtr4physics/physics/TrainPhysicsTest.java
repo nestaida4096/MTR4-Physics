@@ -61,7 +61,8 @@ class TrainPhysicsTest {
 
     @Test
     void brakingOverridesTractionAndCanProduceDeceleration() {
-        var cars = List.of(motorCar(40_000, MotorType.AC_VVVF, 150));
+        var cars = List.of(new CarPhysicsConfig(true, MotorType.AC_VVVF,
+                40_000, 150, 4, 2, 1_000));
         double net = TrainPhysics.accelerationWithBrakingMps2(
                 cars, 10, 0.65, BrakeModel.Calibration.provisionalDefault());
         assertTrue(net < 0, "Applied brake pressure must override traction");
