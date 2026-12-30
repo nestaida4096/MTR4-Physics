@@ -64,3 +64,12 @@ test {
         exceptionFormat "full"
     }
 }
+
+tasks.register("generatePhysicsSounds", JavaExec) {
+    group = "build"
+    description = "Generate separate PCM/WAV samples for all physics sound events."
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "dev.oyama.mtr4physics.sound.SoundPackGenerator"
+    args layout.buildDirectory.dir("generated-sounds").get().asFile.absolutePath
+}
