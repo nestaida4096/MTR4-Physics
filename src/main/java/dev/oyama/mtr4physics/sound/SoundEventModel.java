@@ -1,7 +1,5 @@
 package dev.oyama.mtr4physics.sound;
 
-import dev.oyama.mtr4physics.physics.LateralDynamics;
-
 /**
  * Converts physical state changes into normalized sound-event intensities.
  * The client audio adapter can consume these values without allocating a new
@@ -10,7 +8,8 @@ import dev.oyama.mtr4physics.physics.LateralDynamics;
 public final class SoundEventModel {
     public record Input(
             double speedMps,
-            double distanceSinceLastSampleM,
+            double previousSpeedMps,
+            double distanceAlongTrackM,
             double brakeCylinderPressureKpa,
             double previousBrakeCylinderPressureKpa,
             double mainReservoirPressureKpa,
@@ -21,9 +20,9 @@ public final class SoundEventModel {
             boolean wasMoving
     ) {
         public Input {
-            if (!finiteNonNegative(speedMps, distanceSinceLastSampleM, brakeCylinderPressureKpa,
-                    previousBrakeCylinderPressureKpa, mainReservoirPressureKpa,
-                    previousMainReservoirPressureKpa)
+            if (!finiteNonNegative(speedMps, previousSpeedMps, distanceAlongTrackM,
+                    brakeCylinderPressureKpa, previousBrakeCylinderPressureKpa,
+                    mainReservoirPressureKpa, previousMainReservoirPressureKpa)
                     || !Double.isFinite(lateralAccelerationMps2)
                     || !Double.isFinite(curveRadiusM) || curveRadiusM <= 0) {
                 throw new IllegalArgumentException("Invalid sound model input");
@@ -43,13 +42,13 @@ public final class SoundEventModel {
     private SoundEventModel() {}
 
     public static Intensities evaluate(Input in) {
-        double rail = pulse(in.distanceSinceLastSampleM(), 25.0) * clamp(in.speedMps() / 18.0);
+        double rail = pulse(in.distanceAlongTrackM(), 25.0) * clamp(in.speedMps() / 18.0);
         double compressor = clamp((in.mainReservoirPressureKpa()
                 - in.previousMainReservoirPressureKpa()) / 30.0);
         double exhaust = clamp((in.previousBrakeCylinderPressureKpa()
                 - in.brakeCylinderPressureKpa()) / 40.0);
         double suspension = clamp(Math.abs(in.lateralAccelerationMps2()) / 3.0);
-        double stop = in.stopped() && in.wasMoving() ? clamp(in.speedMps() / 2.0) : 0;
+        double stop = in.stopped() && in.wasMoving() ? clamp(in.previousSpeedMps() / 2.0) : 0;
         double flange = in.speedMps() > 2 && in.curveRadiusM() < 250
                 ? clamp((250.0 - in.curveRadiusM()) / 180.0)
                     * clamp(Math.abs(in.lateralAccelerationMps2()) / 2.0)
