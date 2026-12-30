@@ -128,12 +128,12 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
 
         for (int offset = 0; offset < visible; offset++) {
             final int selectedIndex = first + offset;
-            String label = Integer.toString(selectedIndex + 1);
+            String label = selectedIndex == carIndex ? "[" + (selectedIndex + 1) + "]" : Integer.toString(selectedIndex + 1);
             ButtonWidgetExtension selector = new ButtonWidgetExtension(
                     x + offset * (SELECTOR_BUTTON_WIDTH + SELECTOR_GAP), y,
                     SELECTOR_BUTTON_WIDTH, 24,
                     ignored -> selectCar(selectedIndex));
-            selector.setMessage2(TextHelper.literal(label));
+            selector.setMessage2(new Text(TextHelper.literal(label).data));
             addChild(new ClickableWidget(selector));
         }
         graphicsHint(count, first, visible);
