@@ -70,8 +70,8 @@ public final class PhysicalPcmSynthesizer {
         Resonator jointSleeper=new Resonator(95+speedNorm*65,8.0,rate);
         Resonator[] branchModes={new Resonator(470+speedNorm*230,5,rate),
                 new Resonator(950+wheelHz*9,4,rate),new Resonator(1550+speedNorm*600,3.5,rate)};
-        Resonator compressorBody=new Resonator(65+compressorHz*1.8,3,rate);
-        Resonator compressorCasing=new Resonator(150+compressorHz*4.2,4,rate);
+        Resonator compressorBody=new Resonator(65+compressorHz*1.8,1.45,rate);
+        Resonator compressorCasing=new Resonator(150+compressorHz*4.2,1.8,rate);
         Resonator brakePipe=new Resonator(230+Math.min(240,Math.sqrt(pneumaticMassFlow)*1100),2.2,rate);
         Resonator brakeValve=new Resonator(520+Math.min(650,pneumaticMassFlow*1800),1.9,rate);
         double suspensionBase=clampRange(16+Math.abs(s.lateralAccelerationMps2())*1.8
@@ -87,9 +87,11 @@ public final class PhysicalPcmSynthesizer {
         double secondaryK=meanSecondarySpring(s.carAcoustics()),secondaryC=meanSecondaryDamper(s.carAcoustics());
         double previousTrackZ=0;
         double flangeBase=clampRange(430+wheelHz*24+creepage*9500,350,4200);
-        Resonator[] flangeModes={new Resonator(flangeBase,5,rate),
-                new Resonator(clampRange(flangeBase*1.72,500,6500),4.5,rate),
-                new Resonator(clampRange(flangeBase*2.55,700,8500),3.8,rate)};
+        Resonator[] flangeModes={new Resonator(flangeBase,1.65,rate),
+                new Resonator(clampRange(flangeBase*1.72,500,6500),1.9,rate),
+                new Resonator(clampRange(flangeBase*2.55,700,8500),2.1,rate)};
+        double[] flangeBaseModes={flangeBase,clampRange(flangeBase*1.72,500,6500),
+                clampRange(flangeBase*2.55,700,8500)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
         double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
         List<Double> axleOffsets=new java.util.ArrayList<>();
@@ -99,7 +101,7 @@ public final class PhysicalPcmSynthesizer {
         }
         int[] previousAxleJoint=new int[axleOffsets.size()];
         for(int a=0;a<axleOffsets.size();a++) previousAxleJoint[a]=(int)Math.floor((phase0*speed+axleOffsets.get(a))/s.jointSpacingM());
-        int prevCompressor=(int)Math.floor(phase0*compressorHz);
+        double compressorPhase=phase0*compressorHz;
         double prevBranchAge=-1;
         for(int i=0;i<frames;i++){
             double t=phase0+i*dt, distance=t*speed;
@@ -148,16 +150,22 @@ public final class PhysicalPcmSynthesizer {
                 }
                 case COMPRESSOR -> {
                     if(s.compressorFlowM3s()>1e-6){
-                        int cycle=(int)Math.floor(t*compressorHz);
-                        double pulse=cycle!=prevCompressor?1:0;prevCompressor=cycle;
-                        double loadRipple=.78+.22*clamp(s.compressorFlowM3s()/.0045);
-                        double gear=Math.sin(2*Math.PI*compressorHz*t)
-                                +.36*Math.sin(4*Math.PI*compressorHz*t+.4)
-                                +.14*Math.sin(6*Math.PI*compressorHz*t+.9);
-                        compressorLow+=.12*(n-compressorLow);
-                        v=.22*compressorBody.step(pulse*(.7+.3*compressorLoad)*loadRipple)
-                                +.12*compressorCasing.step(pulse*loadRipple)
-                                +.018*gear*compressorLoad*loadRipple+.012*compressorLow*compressorLoad;
+                        // Smooth shaft-order excitation plus load-dependent broadband mechanical vibration.
+                        double loadRipple=.72+.28*flowLoad;
+                        double rpmJitter=1.0+.012*noiseAt(i/96,0xC04FL);
+                        double instantaneousHz=compressorHz*rpmJitter;
+                        compressorPhase+=instantaneousHz*dt;
+                        double shaft=2*Math.PI*compressorPhase;
+                        double gear=Math.sin(shaft)+.30*Math.sin(2*shaft+.35)
+                                +.105*Math.sin(3*shaft+.8)+.035*Math.sin(4*shaft+1.1);
+                        double mechanicalNoise=noiseAt(i,0xC04F2L);
+                        compressorLow+=.035*(mechanicalNoise-compressorLow);
+                        double broadband=(mechanicalNoise-compressorLow)*(.12+.30*compressorLoad);
+                        double drive=gear*(.12+.16*compressorLoad)*loadRipple+broadband;
+                        v=.20*compressorBody.step(drive)
+                                +.105*compressorCasing.step(drive*.72)
+                                +.025*gear*compressorLoad*loadRipple
+                                +.018*broadband;
                     }
                 }
                 case BRAKE_AIR -> {
@@ -206,19 +214,25 @@ public final class PhysicalPcmSynthesizer {
                 case FLANGE -> {
                     if(squeal>.001){
                         // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
-                        double independentSlip=spatialNoiseAt(distance,991,0.006);
-                        flangeSlipEnvelope+=.012*(Math.abs(independentSlip)-flangeSlipEnvelope);
+                        // Time-varying contact excitation modulates modal frequencies and broadband energy.
+                        double independentSlip=noiseAt(i,991);
+                        flangeSlipEnvelope+=.018*(Math.abs(independentSlip)-flangeSlipEnvelope);
                         double lateralSlipVelocity=creepage;
                         double frictionForce=s.friction()*s.normalForceN()
                                 *Math.tanh(lateralSlipVelocity/.08);
                         double frictionPower=frictionForce*Math.abs(lateralSlipVelocity);
                         double frictionDrive=clamp(frictionPower/1_800.0);
-                        double stickSlip=(n*(.30+.70*squeal)+independentSlip*.22)*(.25+.75*frictionDrive);
+                        double contactVariation=.55*independentSlip+.45*n;
+                        double stickSlip=(.58*contactVariation+.42*noiseAt(i,992))
+                                *(.18+.82*frictionDrive)*wheelLoad;
                         double response=0;
-                        for(int k=0;k<3;k++)response+=flangeModes[k].step(stickSlip*wheelLoad)/(k+1.0);
-                        // Irregular stick-slip envelope replaces the conspicuous fixed-rate amplitude wobble.
-                        double modulation=.72+.56*clamp(flangeSlipEnvelope*2.2);
-                        v=squeal*modulation*(.30*response+.045*stickSlip);
+                        for(int k=0;k<3;k++){
+                            double modalShift=1.0+.075*contactVariation+.035*frictionDrive*noiseAt(i,993+k);
+                            flangeModes[k].retune(flangeBaseModes[k]*modalShift);
+                            response+=flangeModes[k].step(stickSlip)/(k+1.0);
+                        }
+                        double modulation=.62+.76*clamp(flangeSlipEnvelope*2.2);
+                        v=squeal*modulation*(.24*response+.075*stickSlip);
                     }
                 }
             }
@@ -276,8 +290,12 @@ public final class PhysicalPcmSynthesizer {
     private static double clampRange(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
     private static double smoothstep(double a,double b,double x){double q=clamp((x-a)/(b-a));return q*q*(3-2*q);}
     private static final class Resonator{
-        final double c,r2,g;double y1,y2,prev;
-        Resonator(double f,double q,int rate){double r=Math.exp(-Math.PI*f/(q*rate)),w=2*Math.PI*f/rate;c=2*r*Math.cos(w);r2=r*r;g=2*(1-r);}
+        double c,r2,g;double y1,y2,prev;
+        final int rate;final double q;
+        Resonator(double f,double q,int rate){this.rate=rate;this.q=q;retune(f);}
+        void retune(double f){double bounded=Math.max(20,Math.min(rate*.44,f));
+            double r=Math.exp(-Math.PI*bounded/(q*rate)),w=2*Math.PI*bounded/rate;
+            c=2*r*Math.cos(w);r2=r*r;g=2*(1-r);}
         double step(double x){double dx=x-prev;prev=x;double y=g*dx+c*y1-r2*y2;y2=y1;y1=y;return y;}
     }
     public static byte[] littleEndian(short[] samples){ByteBuffer b=ByteBuffer.allocate(samples.length*2).order(ByteOrder.LITTLE_ENDIAN);for(short s:samples)b.putShort(s);return b.array();}
