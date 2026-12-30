@@ -3,6 +3,7 @@ package dev.oyama.mtr4physics.network;
 import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
 import dev.oyama.mtr4physics.physics.ClientPhysicsSettingsCache;
+import dev.oyama.mtr4physics.sound.ClientPcmAudioEngine;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -22,6 +23,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SIDING_CACHE.clear();
             ClientPhysicsSettingsCache.clearAll();
+            client.execute(ClientPcmAudioEngine::stopAll);
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SYNC, (client, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
