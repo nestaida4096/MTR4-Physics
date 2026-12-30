@@ -26,7 +26,7 @@ public final class VehiclePhysicsRuntime {
 
     public static void apply(Object vehicle, double speedAtStartMPerMs, long elapsedMillis) {
         try {
-            if (elapsedMillis <= 0 || Boolean.TRUE.equals(read(vehicle, "isClientside"))) {
+            if (elapsedMillis <= 0) {
                 return;
             }
             Object extra = read(vehicle, "vehicleExtraData");
@@ -36,7 +36,12 @@ public final class VehiclePhysicsRuntime {
             double speedAfterMtr = ((Number) read(vehicle, "speed")).doubleValue();
             double railProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
 
-            List<CarPhysicsConfig> configured = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
+            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            // Both sides run the same deterministic model. The client uses the server-synchronized snapshot;
+            // MTR continues to replicate authoritative vehicle state and correct prediction drift.
+            List<CarPhysicsConfig> configured = clientside
+                    ? ClientPhysicsSettingsCache.get(sidingId)
+                    : WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
             if (configured.isEmpty()) {
                 return;
             }
@@ -65,6 +70,8 @@ public final class VehiclePhysicsRuntime {
             // route and siding speed controls therefore always retain priority.
             double candidateMps = Math.max(0, speedMps + acceleration * elapsedMillis / 1000.0);
             double candidateMPerMs = candidateMps / 1000.0;
+            // Keep MTR native block/route/signal caps as a hard ceiling on both sides.
+            // MTR network state remains authoritative; this local calculation predicts between snapshots.
             write(vehicle, "speed", Math.min(speedAfterMtr, candidateMPerMs));
 
             updateGeneratedSound(vehicle, speedMps, speedAfterMtr * 1000.0, railProgress, effective);
