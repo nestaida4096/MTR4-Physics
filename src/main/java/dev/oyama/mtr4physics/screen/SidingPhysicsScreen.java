@@ -142,7 +142,7 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         }
         String vehicleId = siding.getVehicleCars().get(carIndex).getVehicleId();
         graphicsHolder.drawText(mutableText("mtr4physics.gui.title"), 12, 12, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(mutableText("mtr4physics.gui.car", carIndex + 1, siding.getVehicleCars().size(), vehicleId), 12, 34, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(TextHelper.literal("Car " + (carIndex + 1) + " / " + siding.getVehicleCars().size() + ": " + vehicleId), 12, 34, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
         graphicsHolder.drawText(mutableText("mtr4physics.gui.mass"), 12, 62, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
         graphicsHolder.drawText(mutableText("mtr4physics.gui.power"), 12, 92, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
         graphicsHolder.drawText(mutableText("mtr4physics.gui.motors"), 12, 122, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
@@ -196,8 +196,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         return new Text(mutableText(key).data);
     }
 
-    private static MutableText mutableText(String key, Object... args) {
-        return TextHelper.translatable(key, args);
+    private static MutableText mutableText(String key) {
+        return TextHelper.translatable(key);
     }
 
     private static String decimalFilter() {
