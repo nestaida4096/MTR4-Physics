@@ -6,7 +6,7 @@ import org.mtr.mapping.holder.ClickableWidget;
 import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.Screen;
 import org.mtr.mapping.holder.Text;
-import org.mtr.mapping.holder.TextHelper;
+import org.mtr.mapping.mapper.TextHelper;
 import org.mtr.mapping.mapper.ButtonWidgetExtension;
 import org.mtr.mapping.mapper.ScreenExtension;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.lang.reflect.Field;\nimport java.lang.reflect.Method;
+import java.lang.reflect.Field;\nimport java.lang.reflect.Method;\nimport java.lang.reflect.Method;
 
 /** Adds the per-car physics editor entry point to the existing MTR Siding screen. */
 @Mixin(targets = "org.mtr.mod.screen.SidingScreen", remap = false)
@@ -25,7 +25,7 @@ public abstract class SidingScreenMixin {
         try {
             Object value = mtr4physics$getField(getClass(), "savedRailBase").get(this);
             if (!(value instanceof Siding siding)) return;
-            ScreenExtension screen = (ScreenExtension) this;
+            ScreenExtension screen = (ScreenExtension) (Object) this;
             int screenWidth = mtr4physics$getField(getClass(), "width").getInt(this);
             ButtonWidgetExtension button = new ButtonWidgetExtension(Math.max(8, screenWidth - 124), 12, 112, 20, ignored ->
                     MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, screen, 0))));
