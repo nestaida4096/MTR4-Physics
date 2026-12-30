@@ -15,5 +15,18 @@
   "mtr4physics.gui.previous": "前の車両",
   "mtr4physics.gui.next": "次の車両",
   "mtr4physics.gui.save": "保存",
-  "mtr4physics.gui.cancel": "キャンセル"
+  "mtr4physics.gui.cancel": "キャンセル",
+  "mtr4physics.gui.acoustic_parameters": "音響・車軸設定",
+  "mtr4physics.gui.acoustic_title": "車両別 音響・振動パラメータ",
+  "mtr4physics.gui.axle_positions": "車軸位置 (m, カンマ区切り)",
+  "mtr4physics.gui.bogie_centres": "台車中心位置 (m)",
+  "mtr4physics.gui.bogie_mass": "台車枠質量 (kg)",
+  "mtr4physics.gui.primary_spring": "一次ばね剛性 (N/m)",
+  "mtr4physics.gui.primary_damper": "一次減衰係数 (Ns/m)",
+  "mtr4physics.gui.secondary_spring": "二次ばね剛性 (N/m)",
+  "mtr4physics.gui.secondary_damper": "二次減衰係数 (Ns/m)",
+  "mtr4physics.gui.brake_valve_area": "ブレーキ弁面積 (m²)",
+  "mtr4physics.gui.valve_discharge": "弁流量係数 (0～1)",
+  "mtr4physics.gui.compressor_rpm": "コンプレッサー回転数 (rpm)",
+  "mtr4physics.gui.compressor_load": "コンプレッサー負荷 (0～1)"
 }
