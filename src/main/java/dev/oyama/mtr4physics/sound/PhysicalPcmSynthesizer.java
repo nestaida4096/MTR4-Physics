@@ -106,13 +106,18 @@ public final class PhysicalPcmSynthesizer {
             double v=0;
             switch(channel){
                 case ROLLING -> {
-                    rollLow+=.055*(n-rollLow); rollMid+=.24*(n-rollMid);
-                    double contact=.68*rollLow+.32*(n-rollMid);
-                    double excitation=contact*wheelLoad*Math.sqrt(speed/20.0);
-                    v=.045*excitation+.085*rollRail.step(excitation)
-                            +.052*rollWheel.step(excitation*.8)+.032*rollSleeper.step(excitation*.5);
-                    // Wheel-order component follows actual rotational frequency, kept below broadband rolling noise.
-                    v+=.004*wheelLoad*Math.sqrt(speed/20.0)*Math.sin(2*Math.PI*wheelHz*8*t);
+                    // Separate spatial roughness bands excite wheel, rail and sleeper receptances.
+                    double wheelRough=spatialNoiseAt(distance,0x7711L,.006);
+                    double railRough=spatialNoiseAt(distance,0x7712L,.022);
+                    double sleeperRough=spatialNoiseAt(distance,0x7713L,.115);
+                    rollLow+=.055*(railRough-rollLow); rollMid+=.24*(wheelRough-rollMid);
+                    double railDrive=(.72*rollLow+.28*(railRough-rollLow))*wheelLoad*Math.sqrt(speed/20.0);
+                    double wheelDrive=(wheelRough-rollMid)*wheelLoad*Math.sqrt(speed/20.0);
+                    double sleeperDrive=sleeperRough*wheelLoad*Math.sqrt(speed/20.0);
+                    v=.035*railDrive+.085*rollRail.step(railDrive)
+                            +.052*rollWheel.step(wheelDrive)+.032*rollSleeper.step(sleeperDrive);
+                    // Wheel-order component follows actual rotational frequency, subordinate to roughness excitation.
+                    v+=.003*wheelLoad*Math.sqrt(speed/20.0)*Math.sin(2*Math.PI*wheelHz*8*t);
                 }
                 case RAIL_JOINT -> {
                     if(passHz>.001){
