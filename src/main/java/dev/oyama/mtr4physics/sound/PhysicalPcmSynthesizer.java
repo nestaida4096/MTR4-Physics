@@ -2,6 +2,8 @@ package dev.oyama.mtr4physics.sound;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.List;
+import dev.oyama.mtr4physics.physics.CarAcousticConfig;
 
 /** State-dependent reduced-order wheel/rail, pneumatic and vehicle-structure sound model. */
 public final class PhysicalPcmSynthesizer {
@@ -10,8 +12,22 @@ public final class PhysicalPcmSynthesizer {
             double compressorPressurePa, double compressorFlowM3s,
             double lateralDisplacementM, double lateralVelocityMps,
             double lateralAccelerationMps2, double curveRadiusM,
-            double normalForceN, double friction, double branchFactor) {
+            double normalForceN, double friction, double branchFactor,
+            List<CarAcousticConfig> carAcoustics) {
+        public State(double speedMps, double wheelRadiusM, double jointSpacingM,
+                double brakePressurePa, double brakePressureRatePaS,
+                double compressorPressurePa, double compressorFlowM3s,
+                double lateralDisplacementM, double lateralVelocityMps,
+                double lateralAccelerationMps2, double curveRadiusM,
+                double normalForceN, double friction, double branchFactor) {
+            this(speedMps, wheelRadiusM, jointSpacingM, brakePressurePa, brakePressureRatePaS,
+                    compressorPressurePa, compressorFlowM3s, lateralDisplacementM, lateralVelocityMps,
+                    lateralAccelerationMps2, curveRadiusM, normalForceN, friction, branchFactor,
+                    List.of(CarAcousticConfig.defaults()));
+        }
         public State {
+            carAcoustics = carAcoustics == null || carAcoustics.isEmpty()
+                    ? List.of(CarAcousticConfig.defaults()) : List.copyOf(carAcoustics);
             double[] v = {speedMps,wheelRadiusM,jointSpacingM,brakePressurePa,brakePressureRatePaS,
                     compressorPressurePa,compressorFlowM3s,lateralDisplacementM,lateralVelocityMps,
                     lateralAccelerationMps2,curveRadiusM,normalForceN,friction,branchFactor};
@@ -37,9 +53,14 @@ public final class PhysicalPcmSynthesizer {
         double squeal=smoothstep(.001,.035,creepage)*smoothstep(.04,.55,s.friction())*clamp(wheelLoad);
         double passHz=speed/s.jointSpacingM();
         double brakeFlow=Math.max(0,-s.brakePressureRatePaS())/100000.0;
-        double compressorHz=clampRange(4.0+s.compressorFlowM3s()*2200.0,4,42);
+        double valveOpening=clamp(brakeFlow/2.5);
+        double pneumaticMassFlow=compressibleMassFlow(s.brakePressurePa()+101325.0,101325.0,
+                acoustic.brakeValveAreaM2()*valveOpening,acoustic.brakeValveDischargeCoefficient());
+        CarAcousticConfig acoustic=s.carAcoustics().get(0);
+        double flowLoad=clamp(s.compressorFlowM3s()/.0045);
+        double compressorHz=acoustic.compressorRatedRpm()/60.0*(.82+.18*flowLoad);
         double pressureRatio=(s.compressorPressurePa()+101325.0)/101325.0;
-        double compressorLoad=clamp(Math.log(Math.max(1,pressureRatio))/Math.log(9));
+        double compressorLoad=clamp(Math.log(Math.max(1,pressureRatio))/Math.log(9))*acoustic.compressorLoad();
         // Modal frequencies move with speed, wheel rotation, curvature and pneumatic state.
         Resonator rollRail=new Resonator(520+wheelHz*13+speedNorm*170,3.2,rate);
         Resonator rollWheel=new Resonator(780+wheelHz*21+speedNorm*260,4.0,rate);
@@ -51,23 +72,32 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(950+wheelHz*9,4,rate),new Resonator(1550+speedNorm*600,3.5,rate)};
         Resonator compressorBody=new Resonator(65+compressorHz*1.8,3,rate);
         Resonator compressorCasing=new Resonator(150+compressorHz*4.2,4,rate);
-        Resonator brakePipe=new Resonator(230+Math.min(240,Math.sqrt(brakeFlow)*110),2.2,rate);
-        Resonator brakeValve=new Resonator(520+Math.min(650,brakeFlow*210),1.9,rate);
+        Resonator brakePipe=new Resonator(230+Math.min(240,Math.sqrt(pneumaticMassFlow)*1100),2.2,rate);
+        Resonator brakeValve=new Resonator(520+Math.min(650,pneumaticMassFlow*1800),1.9,rate);
         double suspensionBase=clampRange(16+Math.abs(s.lateralAccelerationMps2())*1.8
                 +Math.abs(s.lateralVelocityMps())*7,14,48);
         Resonator[] suspensionModes={new Resonator(suspensionBase,2.2,rate),
                 new Resonator(suspensionBase*1.85,2.8,rate),
                 new Resonator(suspensionBase*3.3,3,rate),
                 new Resonator(95+speedNorm*30,2,rate)};
+        double bogieZ=0,bogieV=0,bodyZ=0,bodyV=0;
+        double bogieMass=acoustic.bogieFrameMassKg(),bodyMass=35_000.0;
+        double primaryK=acoustic.primarySpringNPerM(),primaryC=acoustic.primaryDamperNsPerM();
+        double secondaryK=acoustic.secondarySpringNPerM(),secondaryC=acoustic.secondaryDamperNsPerM();
+        double previousTrackZ=0;
         double flangeBase=clampRange(430+wheelHz*24+creepage*9500,350,4200);
         Resonator[] flangeModes={new Resonator(flangeBase,5,rate),
                 new Resonator(clampRange(flangeBase*1.72,500,6500),4.5,rate),
                 new Resonator(clampRange(flangeBase*2.55,700,8500),3.8,rate)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
         double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
-        int[] axleOffsetsCm={0,250,1500,1750};
-        int[] previousAxleJoint=new int[axleOffsetsCm.length];
-        for(int a=0;a<axleOffsetsCm.length;a++) previousAxleJoint[a]=(int)Math.floor((phase0*speed+axleOffsetsCm[a]/100.0)/s.jointSpacingM());
+        List<Double> axleOffsets=new java.util.ArrayList<>();
+        for(int car=0;car<s.carAcoustics().size();car++){
+            final double carOffset=car*20.0;
+            for(double axle:s.carAcoustics().get(car).axlePositionsM()) axleOffsets.add(carOffset+axle);
+        }
+        int[] previousAxleJoint=new int[axleOffsets.size()];
+        for(int a=0;a<axleOffsets.size();a++) previousAxleJoint[a]=(int)Math.floor((phase0*speed+axleOffsets.get(a))/s.jointSpacingM());
         int prevCompressor=(int)Math.floor(phase0*compressorHz);
         double prevBranchAge=-1;
         for(int i=0;i<frames;i++){
@@ -87,8 +117,8 @@ public final class PhysicalPcmSynthesizer {
                 case RAIL_JOINT -> {
                     if(passHz>.001){
                         double impulse=0;
-                        for(int axle=0;axle<axleOffsetsCm.length;axle++){
-                            int joint=(int)Math.floor((distance+axleOffsetsCm[axle]/100.0)/s.jointSpacingM());
+                        for(int axle=0;axle<axleOffsets.size();axle++){
+                            int joint=(int)Math.floor((distance+axleOffsets.get(axle))/s.jointSpacingM());
                             if(joint!=previousAxleJoint[axle]) impulse+=1.0;
                             previousAxleJoint[axle]=joint;
                         }
@@ -114,18 +144,21 @@ public final class PhysicalPcmSynthesizer {
                     if(s.compressorFlowM3s()>1e-6){
                         int cycle=(int)Math.floor(t*compressorHz);
                         double pulse=cycle!=prevCompressor?1:0;prevCompressor=cycle;
+                        double loadRipple=.78+.22*clamp(s.compressorFlowM3s()/.0045);
                         double gear=Math.sin(2*Math.PI*compressorHz*t)
-                                +.22*Math.sin(4*Math.PI*compressorHz*t+.4);
+                                +.36*Math.sin(4*Math.PI*compressorHz*t+.4)
+                                +.14*Math.sin(6*Math.PI*compressorHz*t+.9);
                         compressorLow+=.12*(n-compressorLow);
-                        v=.22*compressorBody.step(pulse*(.7+.3*compressorLoad))
-                                +.12*compressorCasing.step(pulse)
-                                +.018*gear*compressorLoad+.012*compressorLow*compressorLoad;
+                        v=.22*compressorBody.step(pulse*(.7+.3*compressorLoad)*loadRipple)
+                                +.12*compressorCasing.step(pulse*loadRipple)
+                                +.018*gear*compressorLoad*loadRipple+.012*compressorLow*compressorLoad;
                     }
                 }
                 case BRAKE_AIR -> {
                     if(brakeFlow>1e-5){
                         brakeLow+=.16*(n-brakeLow);
-                        double turbulent=(n-brakeLow)*Math.sqrt(Math.min(1,brakeFlow/.8));
+                        double flowScale=Math.sqrt(Math.min(1,pneumaticMassFlow/.012));
+                        double turbulent=(n-brakeLow)*flowScale;
                         v=.16*turbulent+.16*brakePipe.step(turbulent)+.085*brakeValve.step(turbulent*.8);
                     }
                 }
@@ -135,23 +168,37 @@ public final class PhysicalPcmSynthesizer {
                     // Track roughness is a spatially sampled broadband input. Its temporal rate follows vehicle speed,
                     // so a stationary vehicle does not acquire artificial rolling excitation.
                     double roughnessSample=spatialNoiseAt(distance,0x51A7L,0.012);
+                    double trackZ=roughnessSample*.0012;
+                    double trackV=(trackZ-previousTrackZ)/dt; previousTrackZ=trackZ;
                     suspensionRoughLow+=.035*(roughnessSample-suspensionRoughLow);
                     suspensionRoughMid+=.18*(roughnessSample-suspensionRoughMid);
                     double trackRoughness=(roughnessSample-suspensionRoughLow)*.72
                             +(suspensionRoughLow-suspensionRoughMid)*.28;
                     double roughnessDrive=trackRoughness*Math.sqrt(speed/20.0)*wheelLoad;
                     double impact=n*Math.min(1,.08+Math.abs(accel)*.12+Math.abs(s.lateralVelocityMps())*.4);
+                    // Two-stage vertical suspension: wheel/track -> bogie frame -> car body.
+                    double primaryForce=primaryK*(trackZ-bogieZ)+primaryC*(trackV-bogieV);
+                    double secondaryForce=secondaryK*(bogieZ-bodyZ)+secondaryC*(bogieV-bodyV);
+                    double bogieA=(primaryForce-secondaryForce)/bogieMass;
+                    double bodyA=secondaryForce/bodyMass;
+                    bogieV+=bogieA*dt; bogieZ+=bogieV*dt;
+                    bodyV+=bodyA*dt; bodyZ+=bodyV*dt;
                     double response=0;
                     for(int k=0;k<4;k++)response+=suspensionModes[k].step(
-                            bodyInput/(k+1.0)+impact*.16+roughnessDrive*(.52/(k+1.0)));
-                    v=.48*response;
+                            bodyInput/(k+1.0)+impact*.10+roughnessDrive*(.28/(k+1.0)));
+                    v=.34*response+.22*(bogieA*.018+bodyA*.045);
                 }
                 case FLANGE -> {
                     if(squeal>.001){
                         // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
                         double independentSlip=spatialNoiseAt(distance,991,0.006);
                         flangeSlipEnvelope+=.012*(Math.abs(independentSlip)-flangeSlipEnvelope);
-                        double stickSlip=n*(.45+.55*squeal)+independentSlip*.22;
+                        double lateralSlipVelocity=speed*creepage;
+                        double frictionForce=s.friction()*s.normalForceN()
+                                *Math.tanh(lateralSlipVelocity/.08);
+                        double frictionPower=frictionForce*Math.abs(lateralSlipVelocity);
+                        double frictionDrive=clamp(frictionPower/180_000.0);
+                        double stickSlip=(n*(.30+.70*squeal)+independentSlip*.22)*(.25+.75*frictionDrive);
                         double response=0;
                         for(int k=0;k<3;k++)response+=flangeModes[k].step(stickSlip*wheelLoad)/(k+1.0);
                         // Irregular stick-slip envelope replaces the conspicuous fixed-rate amplitude wobble.
@@ -171,6 +218,21 @@ public final class PhysicalPcmSynthesizer {
         for(int i=0;i<samples.length;i++){int x=Math.abs((int)samples[i]);peak=Math.max(peak,x);sum+=(double)x*x;
             if(x>=96)active++;if(i>0&&((samples[i-1]<0&&samples[i]>=0)||(samples[i-1]>=0&&samples[i]<0)))cross++;}
         return new Metrics(Math.sqrt(sum/samples.length)/32768.0,peak/32768.0,active/(double)samples.length,cross);
+    }
+    /** Compressible ideal-gas orifice flow, including the choked-flow branch. */
+    private static double compressibleMassFlow(double upstreamPa,double downstreamPa,double areaM2,double cd){
+        if(areaM2<=0||upstreamPa<=downstreamPa||upstreamPa<=0)return 0;
+        final double gamma=1.4,gasR=287.05,temperature=293.15;
+        double ratio=downstreamPa/upstreamPa;
+        double critical=Math.pow(2/(gamma+1),gamma/(gamma-1));
+        double factor;
+        if(ratio<=critical){
+            factor=Math.sqrt(gamma/(gasR*temperature))*Math.pow(2/(gamma+1),(gamma+1)/(2*(gamma-1)));
+        }else{
+            double term=Math.pow(ratio,2/gamma)-Math.pow(ratio,(gamma+1)/gamma);
+            factor=Math.sqrt(Math.max(0,2*gamma/(gasR*temperature*(gamma-1))*term));
+        }
+        return cd*areaM2*upstreamPa*factor;
     }
     private static double spatialNoiseAt(double distance,long seed,double spacing){
         double coordinate=distance/spacing; long left=(long)Math.floor(coordinate); double fraction=coordinate-left;
