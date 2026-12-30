@@ -44,9 +44,9 @@ public final class PhysicalPcmSynthesizer {
         Resonator rollRail=new Resonator(520+wheelHz*13+speedNorm*170,3.2,rate);
         Resonator rollWheel=new Resonator(780+wheelHz*21+speedNorm*260,4.0,rate);
         Resonator rollSleeper=new Resonator(125+speedNorm*45,2.0,rate);
-        Resonator jointRail=new Resonator(300+speedNorm*260,5.0,rate);
-        Resonator jointWheel=new Resonator(650+wheelHz*17+speedNorm*420,4.5,rate);
-        Resonator jointSleeper=new Resonator(95+speedNorm*65,2.2,rate);
+        Resonator jointRail=new Resonator(300+speedNorm*260,17.0,rate);
+        Resonator jointWheel=new Resonator(650+wheelHz*17+speedNorm*420,13.0,rate);
+        Resonator jointSleeper=new Resonator(95+speedNorm*65,8.0,rate);
         Resonator[] branchModes={new Resonator(470+speedNorm*230,5,rate),
                 new Resonator(950+wheelHz*9,4,rate),new Resonator(1550+speedNorm*600,3.5,rate)};
         Resonator compressorBody=new Resonator(65+compressorHz*1.8,3,rate);
@@ -64,6 +64,7 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(clampRange(flangeBase*1.72,500,6500),4.5,rate),
                 new Resonator(clampRange(flangeBase*2.55,700,8500),3.8,rate)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
+        double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
         int prevJoint=(int)Math.floor(phase0*passHz);
         int prevCompressor=(int)Math.floor(phase0*compressorHz);
         double prevBranchAge=-1;
@@ -75,8 +76,8 @@ public final class PhysicalPcmSynthesizer {
                     rollLow+=.055*(n-rollLow); rollMid+=.24*(n-rollMid);
                     double contact=.68*rollLow+.32*(n-rollMid);
                     double excitation=contact*wheelLoad*Math.sqrt(speed/20.0);
-                    v=.065*excitation+.12*rollRail.step(excitation)
-                            +.075*rollWheel.step(excitation*.8)+.045*rollSleeper.step(excitation*.5);
+                    v=.045*excitation+.085*rollRail.step(excitation)
+                            +.052*rollWheel.step(excitation*.8)+.032*rollSleeper.step(excitation*.5);
                     // Wheel-order component follows actual rotational frequency, kept below broadband rolling noise.
                     v+=.004*wheelLoad*Math.sqrt(speed/20.0)*Math.sin(2*Math.PI*wheelHz*8*t);
                 }
@@ -85,8 +86,8 @@ public final class PhysicalPcmSynthesizer {
                         int joint=(int)Math.floor(t*passHz);
                         double impulse=joint!=prevJoint?1:0; prevJoint=joint;
                         double severity=wheelLoad*clamp(speed/12.0)*(0.4+.6*clamp(s.jointSpacingM()/25));
-                        v=.62*(jointRail.step(impulse*severity)+.7*jointWheel.step(impulse*severity)
-                                +.48*jointSleeper.step(impulse*severity));
+                        v=1.05*(jointRail.step(impulse*severity)+.82*jointWheel.step(impulse*severity)
+                                +.58*jointSleeper.step(impulse*severity));
                         if(impulse>0) prevBranchAge=0;
                         if(prevBranchAge>=0){
                             double burst=0;
@@ -123,18 +124,30 @@ public final class PhysicalPcmSynthesizer {
                 case SUSPENSION -> {
                     double accel=s.lateralAccelerationMps2();
                     double bodyInput=accel*.22+s.lateralVelocityMps()*2.4+s.lateralDisplacementM()*13;
+                    // Track roughness is a spatially sampled broadband input. Its temporal rate follows vehicle speed,
+                    // so a stationary vehicle does not acquire artificial rolling excitation.
+                    double roughnessSample=noiseAt((long)Math.floor(t*rate),0x51A7L);
+                    suspensionRoughLow+=.035*(roughnessSample-suspensionRoughLow);
+                    suspensionRoughMid+=.18*(roughnessSample-suspensionRoughMid);
+                    double trackRoughness=(roughnessSample-suspensionRoughLow)*.72
+                            +(suspensionRoughLow-suspensionRoughMid)*.28;
+                    double roughnessDrive=trackRoughness*Math.sqrt(speed/20.0)*wheelLoad;
                     double impact=n*Math.min(1,.08+Math.abs(accel)*.12+Math.abs(s.lateralVelocityMps())*.4);
                     double response=0;
-                    for(int k=0;k<4;k++)response+=suspensionModes[k].step(bodyInput/(k+1.0)+impact*.16);
-                    v=.34*response;
+                    for(int k=0;k<4;k++)response+=suspensionModes[k].step(
+                            bodyInput/(k+1.0)+impact*.16+roughnessDrive*(.52/(k+1.0)));
+                    v=.48*response;
                 }
                 case FLANGE -> {
                     if(squeal>.001){
                         // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
-                        double stickSlip=n*(.45+.55*squeal)+noiseAt((long)Math.floor(t*rate),991)*.22;
+                        double independentSlip=noiseAt((long)Math.floor(t*rate),991);
+                        flangeSlipEnvelope+=.012*(Math.abs(independentSlip)-flangeSlipEnvelope);
+                        double stickSlip=n*(.45+.55*squeal)+independentSlip*.22;
                         double response=0;
                         for(int k=0;k<3;k++)response+=flangeModes[k].step(stickSlip*wheelLoad)/(k+1.0);
-                        double modulation=.65+.35*Math.sin(2*Math.PI*(2+wheelHz*.7)*t);
+                        // Irregular stick-slip envelope replaces the conspicuous fixed-rate amplitude wobble.
+                        double modulation=.72+.56*clamp(flangeSlipEnvelope*2.2);
                         v=squeal*modulation*(.30*response+.045*stickSlip);
                     }
                 }
