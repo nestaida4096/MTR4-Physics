@@ -1,5 +1,6 @@
 package dev.oyama.mtr4physics.mixin.client;
 
+import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.screen.SidingPhysicsScreen;
 import org.mtr.core.data.Siding;
 import org.mtr.mapping.holder.ClickableWidget;
@@ -16,9 +17,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 
-/** Adds the per-car physics editor entry point to the existing MTR Siding screen. */
+/**
+ * Adds an explicitly visible entry to the pinned MTR 4.0.5 Siding screen.
+ * The target's init2() is confirmed by javap in the pinned 4.0.5 artifact.
+ */
 @Mixin(targets = "org.mtr.mod.screen.SidingScreen", remap = false)
 public abstract class SidingScreenMixin {
     @Inject(method = "init2", at = @At("TAIL"), remap = false)
@@ -26,23 +29,27 @@ public abstract class SidingScreenMixin {
         try {
             Object value = mtr4physics$getField(getClass(), "savedRailBase").get(this);
             if (!(value instanceof Siding siding)) {
+                MTR4Physics.LOGGER.warn("Siding physics button not added: savedRailBase was not an MTR Siding");
                 return;
             }
 
             ScreenExtension screen = (ScreenExtension) (Object) this;
             int screenWidth = mtr4physics$getField(getClass(), "width").getInt(this);
-            ButtonWidgetExtension button = new ButtonWidgetExtension(
-                    Math.max(8, screenWidth - 124), 12, 112, 20,
-                    ignored -> MinecraftClient.getInstance().openScreen(
-                            new Screen(new SidingPhysicsScreen(siding, screen, 0)))
-            );
-            button.setMessage2(new Text(TextHelper.translatable("mtr4physics.gui.open").data));
+            int screenHeight = mtr4physics$getField(getClass(), "height").getInt(this);
 
-            Object clickable = new ClickableWidget(button);
-            Method addChild = mtr4physics$findAddChild(screen.getClass(), clickable.getClass());
-            addChild.invoke(screen, clickable);
+            // Keep the control inside the central Siding dialog, away from the minimap.
+            int x = Math.max(12, screenWidth / 2 - 105);
+            int y = Math.max(12, screenHeight - 68);
+            ButtonWidgetExtension button = new ButtonWidgetExtension(x, y, 210, 20,
+                    ignored -> MinecraftClient.getInstance().openScreen(
+                            new Screen(new SidingPhysicsScreen(siding, screen, 0))));
+            button.setMessage2(new Text(TextHelper.literal("車両別物理設定").data));
+
+            // This is the same mapping wrapper/API used by MTR's own screens.
+            screen.addChild(new ClickableWidget(button));
+            MTR4Physics.LOGGER.info("Added per-car physics button to MTR Siding {}", siding.getId());
         } catch (ReflectiveOperationException | RuntimeException exception) {
-            // The MTR UI remains usable if its internal screen layout changes.
+            MTR4Physics.LOGGER.error("Failed to add per-car physics button to MTR Siding screen", exception);
         }
     }
 
@@ -59,21 +66,5 @@ public abstract class SidingScreenMixin {
             }
         }
         throw new NoSuchFieldException(type.getName() + "." + name);
-    }
-
-    @Unique
-    private static Method mtr4physics$findAddChild(Class<?> type, Class<?> argumentType) throws NoSuchMethodException {
-        Class<?> current = type;
-        while (current != null) {
-            for (Method method : current.getDeclaredMethods()) {
-                if (method.getName().equals("addChild") && method.getParameterCount() == 1
-                        && method.getParameterTypes()[0].isAssignableFrom(argumentType)) {
-                    method.setAccessible(true);
-                    return method;
-                }
-            }
-            current = current.getSuperclass();
-        }
-        throw new NoSuchMethodException("addChild");
     }
 }
