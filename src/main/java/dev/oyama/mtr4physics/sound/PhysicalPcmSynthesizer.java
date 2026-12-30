@@ -162,9 +162,10 @@ public final class PhysicalPcmSynthesizer {
                 }
                 case BRAKE_AIR -> {
                     if(brakeFlow>1e-5){
-                        brakeLow+=.16*(n-brakeLow);
+                        double pneumaticNoise=noiseAt(i,0xB4A1L);
+                        brakeLow+=.16*(pneumaticNoise-brakeLow);
                         double flowScale=Math.sqrt(Math.min(1,pneumaticMassFlow/.012));
-                        double turbulent=(n-brakeLow)*flowScale;
+                        double turbulent=(pneumaticNoise-brakeLow)*flowScale;
                         v=.16*turbulent+.16*brakePipe.step(turbulent)+.085*brakeValve.step(turbulent*.8);
                     }
                 }
