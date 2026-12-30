@@ -192,7 +192,6 @@ public final class PhysicalPcmSynthesizer {
                 }
                 case SUSPENSION -> {
                     double accel=s.lateralAccelerationMps2();
-                    double bodyInput=accel*.22+s.lateralVelocityMps()*2.4+s.lateralDisplacementM()*13;
                     // Track roughness is a spatially sampled broadband input. Its temporal rate follows vehicle speed,
                     // so a stationary vehicle does not acquire artificial rolling excitation.
                     double roughnessSample=0;
