@@ -18,7 +18,7 @@ import java.util.WeakHashMap;
  */
 public final class VehiclePhysicsRuntime {
     private static final Map<Object, RuntimeState> STATES = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Class<?>, Field> FIELD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Field> FIELD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private VehiclePhysicsRuntime() {
@@ -95,13 +95,11 @@ public final class VehiclePhysicsRuntime {
     }
 
     private static Object read(Object target, String name) throws ReflectiveOperationException {
-        Field field = findField(target.getClass(), name);
-        return field.get(target);
+        return findField(target.getClass(), name).get(target);
     }
 
     private static void write(Object target, String name, Object value) throws ReflectiveOperationException {
-        Field field = findField(target.getClass(), name);
-        field.set(target, value);
+        findField(target.getClass(), name).set(target, value);
     }
 
     private static Object invoke(Object target, String name) throws ReflectiveOperationException {
@@ -111,25 +109,20 @@ public final class VehiclePhysicsRuntime {
 
     private static Field findField(Class<?> type, String name) throws NoSuchFieldException {
         String key = type.getName() + "#" + name;
-        Field cached = FIELD_CACHE.get(typeForCacheKey(key));
+        Field cached = FIELD_CACHE.get(key);
         if (cached != null) return cached;
         Class<?> current = type;
         while (current != null) {
             try {
                 Field field = current.getDeclaredField(name);
                 field.setAccessible(true);
-                FIELD_CACHE.put(type, field);
+                FIELD_CACHE.put(key, field);
                 return field;
             } catch (NoSuchFieldException ignored) {
                 current = current.getSuperclass();
             }
         }
         throw new NoSuchFieldException(type.getName() + "." + name);
-    }
-
-    // The key is the concrete class; this helper keeps the cache generic.
-    private static Class<?> typeForCacheKey(String ignored) {
-        return Object.class;
     }
 
     private static final class RuntimeState {
