@@ -2,6 +2,7 @@ package dev.oyama.mtr4physics.network;
 
 import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
+import dev.oyama.mtr4physics.physics.CarAcousticConfig;
 import dev.oyama.mtr4physics.physics.MotorType;
 import dev.oyama.mtr4physics.physics.WorldPhysicsSettingsManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -93,6 +94,20 @@ public final class PhysicsNetworking {
             buf.writeVarInt(car.motorsPerBogie());
             buf.writeVarInt(car.bogieCount());
             buf.writeDouble(car.brakeCylinderPressureKpa());
+            CarAcousticConfig a = car.acoustics();
+            buf.writeVarInt(a.axlePositionsM().size());
+            a.axlePositionsM().forEach(buf::writeDouble);
+            buf.writeVarInt(a.bogieCentersM().size());
+            a.bogieCentersM().forEach(buf::writeDouble);
+            buf.writeDouble(a.bogieFrameMassKg());
+            buf.writeDouble(a.primarySpringNPerM());
+            buf.writeDouble(a.primaryDamperNsPerM());
+            buf.writeDouble(a.secondarySpringNPerM());
+            buf.writeDouble(a.secondaryDamperNsPerM());
+            buf.writeDouble(a.brakeValveAreaM2());
+            buf.writeDouble(a.brakeValveDischargeCoefficient());
+            buf.writeDouble(a.compressorRatedRpm());
+            buf.writeDouble(a.compressorLoad());
         }
     }
 
@@ -107,7 +122,16 @@ public final class PhysicsNetworking {
             int motors = buf.readVarInt();
             int bogies = buf.readVarInt();
             double brake = buf.readDouble();
-            cars.add(new CarPhysicsConfig(motorized, MotorType.values()[motorType], mass, power, motors, bogies, brake));
+            int axleCount = Math.max(1, Math.min(16, buf.readVarInt()));
+            List<Double> axles = new ArrayList<>(axleCount);
+            for (int j=0;j<axleCount;j++) axles.add(buf.readDouble());
+            int bogieCentreCount = Math.max(1, Math.min(8, buf.readVarInt()));
+            List<Double> bogieCentres = new ArrayList<>(bogieCentreCount);
+            for (int j=0;j<bogieCentreCount;j++) bogieCentres.add(buf.readDouble());
+            CarAcousticConfig acoustic = new CarAcousticConfig(axles,bogieCentres,
+                    buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readDouble(),
+                    buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readDouble());
+            cars.add(new CarPhysicsConfig(motorized, MotorType.values()[motorType], mass, power, motors, bogies, brake, acoustic));
         }
         return List.copyOf(cars);
     }
