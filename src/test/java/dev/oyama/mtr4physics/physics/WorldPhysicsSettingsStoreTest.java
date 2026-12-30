@@ -53,6 +53,23 @@ class WorldPhysicsSettingsStoreTest {
     }
 
     @Test
+    void missingSettingsFileUsesEmptyDefaults() throws IOException {
+        WorldPhysicsSettingsStore store = new WorldPhysicsSettingsStore(temporaryDirectory);
+        WorldPhysicsSettings loaded = store.load();
+        assertEquals(1, loaded.schemaVersion());
+        assertTrue(loaded.sidings().isEmpty());
+    }
+
+    @Test
+    void rejectsUnsupportedSchemaVersion() throws IOException {
+        WorldPhysicsSettingsStore store = new WorldPhysicsSettingsStore(temporaryDirectory);
+        java.nio.file.Files.createDirectories(store.file().getParent());
+        java.nio.file.Files.writeString(store.file(),
+                "{\"schemaVersion\":99,\"sidings\":{}}");
+        assertThrows(IOException.class, store::load);
+    }
+
+    @Test
     void reportsCorruptJsonAsIOException() throws IOException {
         WorldPhysicsSettingsStore store = new WorldPhysicsSettingsStore(temporaryDirectory);
         java.nio.file.Files.createDirectories(store.file().getParent());
