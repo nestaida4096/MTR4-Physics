@@ -32,7 +32,7 @@ public final class PhysicsNetworking {
             long sidingId = buf.readLong();
             List<CarPhysicsConfig> cars = readCars(buf);
             server.execute(() -> {
-                if (!player.hasPermissionLevel(2)) {
+                if (!server.getPlayerManager().isOperator(player.getGameProfile())) {
                     MTR4Physics.LOGGER.warn("Rejected physics settings update from {} without operator permission", player.getGameProfile().getName());
                     return;
                 }
