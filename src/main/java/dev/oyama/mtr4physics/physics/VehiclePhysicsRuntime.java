@@ -58,7 +58,7 @@ public final class VehiclePhysicsRuntime {
                         tractionEnabled, car.motorType(), car.massKg(),
                         tractionEnabled ? car.motorPowerKwPerMotor() : 0,
                         tractionEnabled ? car.motorsPerBogie() : 0,
-                        car.bogieCount(), brakePressure
+                        car.bogieCount(), brakePressure, car.acoustics()
                 ));
             }
 
@@ -91,7 +91,8 @@ public final class VehiclePhysicsRuntime {
                         audioState.mainReservoirPressurePa - brakeApplication * 0.35);
                 if (audioState.mainReservoirPressurePa <= 720_000) audioState.compressorRunning = true;
                 if (audioState.mainReservoirPressurePa >= 850_000) audioState.compressorRunning = false;
-                double compressorFlow = audioState.compressorRunning ? 0.0030 : 0.0;
+                double reservoirDeficit = Math.max(0, (850_000.0-audioState.mainReservoirPressurePa)/130_000.0);
+                double compressorFlow = audioState.compressorRunning ? 0.0018+0.0022*Math.min(1,reservoirDeficit) : 0.0;
                 if (compressorFlow > 0) {
                     double pressureRise = (287.05 * 293.15 / 0.25) * 1.20 * compressorFlow * dt;
                     audioState.mainReservoirPressurePa = Math.min(850_000,
@@ -115,7 +116,8 @@ public final class VehiclePhysicsRuntime {
                         audioState.mainReservoirPressurePa - 101_325.0, compressorFlow,
                         audioState.lateralState.displacementM(), audioState.lateralState.velocityMps(),
                         lateralAcceleration, curveRadius, totalMass * 9.80665, 0.25,
-                        estimateTurnoutFactor(vehicle, railProgress));
+                        estimateTurnoutFactor(vehicle, railProgress),
+                        configured.stream().map(CarPhysicsConfig::acoustics).toList());
                 ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
                         coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
             }
