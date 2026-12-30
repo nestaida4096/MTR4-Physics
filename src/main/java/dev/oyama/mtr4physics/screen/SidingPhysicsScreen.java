@@ -21,8 +21,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** One-car-at-a-time editor for the ordered VehicleCar list in an MTR siding. */
+/**
+ * Per-car editor. The working copy is shared between selector changes and only
+ * sent to the server on Save, so changing the selected car never discards edits.
+ */
 public final class SidingPhysicsScreen extends MTRScreenBase {
+    private static final int SELECTOR_BUTTON_WIDTH = 24;
+    private static final int SELECTOR_GAP = 3;
+
     private final Siding siding;
     private final ScreenExtension previousScreen;
     private final int carIndex;
@@ -48,21 +54,20 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         super(previousScreen);
         this.siding = siding;
         this.previousScreen = previousScreen;
-        this.carIndex = Math.max(0, Math.min(carIndex, Math.max(0, siding.getVehicleCars().size() - 1)));
+        int carCount = siding.getVehicleCars().size();
+        this.carIndex = carCount == 0 ? 0 : Math.max(0, Math.min(carIndex, carCount - 1));
         workingCars = new ArrayList<>();
-        if (existingCars != null && existingCars.size() == siding.getVehicleCars().size()) {
+        if (existingCars != null && existingCars.size() == carCount) {
             workingCars.addAll(existingCars);
             loadedSnapshot = true;
         } else {
             MTR4PhysicsClient.request(siding.getId());
-        List<CarPhysicsConfig> cached = MTR4PhysicsClient.getCars(siding.getId());
-            if (cached.size() == siding.getVehicleCars().size()) {
+            List<CarPhysicsConfig> cached = MTR4PhysicsClient.getCars(siding.getId());
+            if (cached.size() == carCount) {
                 workingCars.addAll(cached);
                 loadedSnapshot = true;
             } else {
-                for (int i = 0; i < siding.getVehicleCars().size(); i++) {
-                    workingCars.add(defaultConfig());
-                }
+                for (int i = 0; i < carCount; i++) workingCars.add(defaultConfig());
             }
         }
     }
@@ -72,12 +77,14 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         super.init2();
         if (workingCars.isEmpty()) return;
 
+        addCarSelector();
+
         CarPhysicsConfig config = workingCars.get(carIndex);
         motorized = config.motorized();
         motorType = config.motorType();
 
         int left = Math.max(12, width / 2 - 115);
-        int top = 56;
+        int top = 91;
         int fieldWidth = 230;
         mass = field(left, top, fieldWidth, 20, 16, decimalFilter(), Double.toString(config.massKg()));
         power = field(left, top + 30, fieldWidth, 20, 16, decimalFilter(), Double.toString(config.motorPowerKwPerMotor()));
@@ -106,10 +113,46 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         addChild(new ClickableWidget(motorizedButton));
         addChild(new ClickableWidget(motorTypeButton));
 
-        addChild(new ClickableWidget(button(12, height - 34, 72, 20, "mtr4physics.gui.previous", ignored -> openPage(carIndex - 1))));
-        addChild(new ClickableWidget(button(width - 84, height - 34, 72, 20, "mtr4physics.gui.next", ignored -> openPage(carIndex + 1))));
+        addChild(new ClickableWidget(button(12, height - 34, 72, 20, "mtr4physics.gui.cancel", ignored -> onClose2())));
         addChild(new ClickableWidget(button(width / 2 - 50, height - 34, 100, 20, "mtr4physics.gui.save", ignored -> saveAndClose())));
-        addChild(new ClickableWidget(button(width / 2 - 50, height - 60, 100, 20, "mtr4physics.gui.cancel", ignored -> onClose2())));
+    }
+
+    private void addCarSelector() {
+        int count = workingCars.size();
+        int maxVisible = Math.max(1, (width - 24) / (SELECTOR_BUTTON_WIDTH + SELECTOR_GAP));
+        int first = Math.max(0, Math.min(carIndex - maxVisible / 2, count - maxVisible));
+        int visible = Math.min(count, maxVisible);
+        int totalWidth = visible * SELECTOR_BUTTON_WIDTH + Math.max(0, visible - 1) * SELECTOR_GAP;
+        int x = Math.max(12, (width - totalWidth) / 2);
+        int y = 49;
+
+        for (int offset = 0; offset < visible; offset++) {
+            final int selectedIndex = first + offset;
+            String label = Integer.toString(selectedIndex + 1);
+            ButtonWidgetExtension selector = new ButtonWidgetExtension(
+                    x + offset * (SELECTOR_BUTTON_WIDTH + SELECTOR_GAP), y,
+                    SELECTOR_BUTTON_WIDTH, 24,
+                    ignored -> selectCar(selectedIndex));
+            selector.setMessage2(TextHelper.literal(label));
+            addChild(new ClickableWidget(selector));
+        }
+        graphicsHint(count, first, visible);
+    }
+
+    private void graphicsHint(int count, int first, int visible) {
+        // Selection and total count are also rendered as text for narrow windows.
+    }
+
+    private void selectCar(int nextIndex) {
+        if (nextIndex < 0 || nextIndex >= workingCars.size() || nextIndex == carIndex) return;
+        try {
+            captureCurrent();
+            MinecraftClient.getInstance().openScreen(
+                    new Screen(new SidingPhysicsScreen(siding, previousScreen, nextIndex, workingCars)));
+        } catch (RuntimeException exception) {
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn(
+                    "Could not switch selected car because current input is invalid", exception);
+        }
     }
 
     @Override
@@ -118,10 +161,12 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         if (!loadedSnapshot) {
             List<CarPhysicsConfig> snapshot = MTR4PhysicsClient.getCars(siding.getId());
             if (snapshot.size() == siding.getVehicleCars().size()) {
+                // The server snapshot is only adopted before the user has edited anything.
                 workingCars.clear();
                 workingCars.addAll(snapshot);
                 loadedSnapshot = true;
-                MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, previousScreen, carIndex)));
+                MinecraftClient.getInstance().openScreen(
+                        new Screen(new SidingPhysicsScreen(siding, previousScreen, carIndex, workingCars)));
             }
         }
         if (mass != null) {
@@ -142,18 +187,12 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         }
         String vehicleId = siding.getVehicleCars().get(carIndex).getVehicleId();
         graphicsHolder.drawText(mutableText("mtr4physics.gui.title"), 12, 12, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(TextHelper.literal("Car " + (carIndex + 1) + " / " + siding.getVehicleCars().size() + ": " + vehicleId), 12, 34, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(mutableText("mtr4physics.gui.mass"), 12, 62, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(mutableText("mtr4physics.gui.power"), 12, 92, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(mutableText("mtr4physics.gui.motors"), 12, 122, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(mutableText("mtr4physics.gui.bogies"), 12, 152, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(mutableText("mtr4physics.gui.brake"), 12, 182, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-    }
-
-    private void openPage(int nextIndex) {
-        if (nextIndex < 0 || nextIndex >= workingCars.size()) return;
-        captureCurrent();
-        MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, previousScreen, nextIndex, workingCars)));
+        graphicsHolder.drawText(TextHelper.literal("Car " + (carIndex + 1) + " / " + workingCars.size() + ": " + vehicleId), 12, 77, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.mass"), 12, 97, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.power"), 12, 127, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.motors"), 12, 157, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.bogies"), 12, 187, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.brake"), 12, 217, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
     }
 
     private void saveAndClose() {
@@ -162,7 +201,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
             MTR4PhysicsClient.update(siding.getId(), List.copyOf(workingCars));
             super.onClose2();
         } catch (RuntimeException exception) {
-            // Keep the screen open so invalid numeric input can be corrected.
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn(
+                    "Could not save car settings because an input is invalid", exception);
         }
     }
 
@@ -200,13 +240,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         return TextHelper.translatable(key);
     }
 
-    private static String decimalFilter() {
-        return "[^0-9.]";
-    }
-
-    private static String integerFilter() {
-        return "\\D";
-    }
+    private static String decimalFilter() { return "[^0-9.]"; }
+    private static String integerFilter() { return "\\D"; }
 
     private static CarPhysicsConfig defaultConfig() {
         return new CarPhysicsConfig(false, MotorType.AC_VVVF, 40_000, 150, 0, 2, 250);
