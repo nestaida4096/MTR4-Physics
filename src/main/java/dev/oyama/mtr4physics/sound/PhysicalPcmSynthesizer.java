@@ -151,7 +151,7 @@ public final class PhysicalPcmSynthesizer {
             if(x>=96)active++;if(i>0&&((samples[i-1]<0&&samples[i]>=0)||(samples[i-1]>=0&&samples[i]<0)))cross++;}
         return new Metrics(Math.sqrt(sum/samples.length)/32768.0,peak/32768.0,active/(double)samples.length,cross);
     }
-    private static long noiseAt(long index,long seed){long x=(index+1)*0x9E3779B97F4A7C15L^seed;x^=x>>>30;x*=0xBF58476D1CE4E5B9L;x^=x>>>27;x*=0x94D049BB133111EBL;x^=x>>>31;return (long)(((x>>>40)/(double)(1L<<24))*2-1)*1L;}
+    private static double noiseAt(long index,long seed){long x=(index+1)*0x9E3779B97F4A7C15L^seed;x^=x>>>30;x*=0xBF58476D1CE4E5B9L;x^=x>>>27;x*=0x94D049BB133111EBL;x^=x>>>31;return ((x>>>40)/(double)(1L<<24))*2.0-1.0;}
     private static double clamp(double x){return Math.max(0,Math.min(1,x));}
     private static double clampRange(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
     private static double smoothstep(double a,double b,double x){double q=clamp((x-a)/(b-a));return q*q*(3-2*q);}
