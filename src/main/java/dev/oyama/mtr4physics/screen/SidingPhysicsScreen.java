@@ -9,7 +9,7 @@ import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.MutableText;
 import org.mtr.mapping.holder.Screen;
 import org.mtr.mapping.holder.Text;
-import org.mtr.mapping.holder.TextHelper;
+import org.mtr.mapping.mapper.TextHelper;
 import org.mtr.mapping.mapper.ButtonWidgetExtension;
 import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.ScreenExtension;
