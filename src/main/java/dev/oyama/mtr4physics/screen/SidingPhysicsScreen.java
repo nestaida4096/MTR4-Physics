@@ -54,7 +54,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
             workingCars.addAll(existingCars);
             loadedSnapshot = true;
         } else {
-            List<CarPhysicsConfig> cached = MTR4PhysicsClient.getCars(siding.getId());
+            MTR4PhysicsClient.request(siding.getId());
+        List<CarPhysicsConfig> cached = MTR4PhysicsClient.getCars(siding.getId());
             if (cached.size() == siding.getVehicleCars().size()) {
                 workingCars.addAll(cached);
                 loadedSnapshot = true;
@@ -63,7 +64,6 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
                     workingCars.add(defaultConfig());
                 }
             }
-            MTR4PhysicsClient.request(siding.getId());
         }
     }
 
