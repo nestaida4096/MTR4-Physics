@@ -5,6 +5,7 @@ import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
 import dev.oyama.mtr4physics.physics.ClientPhysicsSettingsCache;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.network.PacketByteBuf;
 
@@ -18,6 +19,10 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            SIDING_CACHE.clear();
+            ClientPhysicsSettingsCache.clearAll();
+        });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SYNC, (client, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
             List<CarPhysicsConfig> cars = PhysicsNetworking.readCars(buf);
