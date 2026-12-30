@@ -1,0 +1,49 @@
+package dev.oyama.mtr4physics.network;
+
+import dev.oyama.mtr4physics.MTR4Physics;
+import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.network.PacketByteBuf;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Client cache; the server remains the source of truth. */
+public final class MTR4PhysicsClient implements ClientModInitializer {
+    private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
+
+    @Override
+    public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SYNC, (client, handler, buf, responseSender) -> {
+            long sidingId = buf.readLong();
+            List<CarPhysicsConfig> cars = PhysicsNetworking.readCars(buf);
+            client.execute(() -> SIDING_CACHE.put(sidingId, cars));
+        });
+    }
+
+    public static List<CarPhysicsConfig> getCars(long sidingId) {
+        return SIDING_CACHE.getOrDefault(sidingId, List.of());
+    }
+
+    public static void request(long sidingId) {
+        if (ClientPlayNetworking.canSend(PhysicsNetworking.REQUEST)) {
+            PacketByteBuf buf = PacketByteBufs.create();
+            buf.writeLong(sidingId);
+            ClientPlayNetworking.send(PhysicsNetworking.REQUEST, buf);
+        }
+    }
+
+    public static void update(long sidingId, List<CarPhysicsConfig> cars) {
+        if (ClientPlayNetworking.canSend(PhysicsNetworking.UPDATE)) {
+            PacketByteBuf buf = PacketByteBufs.create();
+            buf.writeLong(sidingId);
+            PhysicsNetworking.writeCars(buf, cars);
+            ClientPlayNetworking.send(PhysicsNetworking.UPDATE, buf);
+        } else {
+            MTR4Physics.LOGGER.warn("Server does not support MTR4 Physics settings synchronization");
+        }
+    }
+}
