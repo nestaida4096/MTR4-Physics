@@ -55,16 +55,16 @@ class SoundPackGeneratorTest {
     @Test void jointImpactHasAResonantTailRatherThanASingleSampleClick() {
         var state=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
         short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,state,22050,66150,0);
-        // At 18 m/s and 25 m spacing the first event is near 1.39 s.
-        int start=(int)(1.405*22050), end=(int)(1.455*22050);
+        // Default axle at -5 m crosses the first joint at 5/18 s.
+        int start=(int)(.29*22050), end=(int)(.34*22050);
         short[] tail=java.util.Arrays.copyOfRange(samples,start,end);
         assertTrue(rms(tail)>0.00005,"joint impact has no audible resonant tail: "+PhysicalPcmSynthesizer.measure(tail));
     }
     @Test void jointModelEmitsSeparateImpactsForMultipleAxles() {
         var state=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
         short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,state,22050,44100,0);
-        // Four representative axle positions: 0, 2.5, 15 and 17.5 m.
-        double[] expectedSeconds={.417,.556,1.25,1.389};
+        // Default axle positions -7.5, -5, 5 and 7.5 m, modulo 25 m joint spacing.
+        double[] expectedSeconds={.278,.417,.972,1.111};
         for(double event:expectedSeconds){
             int start=(int)((event-.012)*22050), end=(int)((event+.035)*22050);
             short[] window=java.util.Arrays.copyOfRange(samples,Math.max(0,start),Math.min(samples.length,end));
