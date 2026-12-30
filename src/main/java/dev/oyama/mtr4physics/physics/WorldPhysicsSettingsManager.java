@@ -1,0 +1,74 @@
+package dev.oyama.mtr4physics.physics;
+
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.WorldSavePath;
+import dev.oyama.mtr4physics.MTR4Physics;
+
+import java.io.IOException;
+import java.util.List;
+
+/** Server-authoritative access point for per-world physics settings. */
+public final class WorldPhysicsSettingsManager {
+    private static WorldPhysicsSettingsStore store;
+    private static WorldPhysicsSettings settings;
+
+    private WorldPhysicsSettingsManager() {
+    }
+
+    public static void registerLifecycle() {
+        ServerLifecycleEvents.SERVER_STARTED.register(WorldPhysicsSettingsManager::load);
+        ServerLifecycleEvents.SERVER_STOPPING.register(WorldPhysicsSettingsManager::save);
+    }
+
+    public static synchronized List<CarPhysicsConfig> getCars(String sidingId) {
+        return settings == null ? List.of() : settings.getCars(sidingId);
+    }
+
+    public static synchronized void setCars(String sidingId, List<CarPhysicsConfig> cars) {
+        requireLoaded();
+        settings.setCars(sidingId, cars);
+        saveCurrent();
+    }
+
+    public static synchronized void removeSiding(String sidingId) {
+        requireLoaded();
+        settings.removeSiding(sidingId);
+        saveCurrent();
+    }
+
+    private static synchronized void load(MinecraftServer server) {
+        store = new WorldPhysicsSettingsStore(server.getSavePath(WorldSavePath.ROOT));
+        try {
+            settings = store.load();
+            MTR4Physics.LOGGER.info("Loaded {} MTR4 Physics siding configurations",
+                    settings.sidings().size());
+        } catch (IOException exception) {
+            settings = new WorldPhysicsSettings();
+            MTR4Physics.LOGGER.error("Could not load MTR4 Physics world settings; using defaults", exception);
+        }
+    }
+
+    private static synchronized void save(MinecraftServer server) {
+        saveCurrent();
+        store = null;
+        settings = null;
+    }
+
+    private static void saveCurrent() {
+        if (store == null || settings == null) {
+            return;
+        }
+        try {
+            store.save(settings);
+        } catch (IOException exception) {
+            MTR4Physics.LOGGER.error("Could not save MTR4 Physics world settings", exception);
+        }
+    }
+
+    private static void requireLoaded() {
+        if (settings == null) {
+            throw new IllegalStateException("World physics settings are not loaded");
+        }
+    }
+}
