@@ -12,14 +12,14 @@ import org.mtr.mapping.holder.Text;
 import org.mtr.mapping.holder.TextHelper;
 import org.mtr.mapping.mapper.ButtonWidgetExtension;
 import org.mtr.mapping.mapper.GraphicsHolder;
-import org.mtr.mapping.mapper.MTRScreenBase;
 import org.mtr.mapping.mapper.ScreenExtension;
 import org.mtr.mapping.mapper.TextFieldWidgetExtension;
 import org.mtr.mapping.tool.TextCase;
-import org.mtr.mod.generated.lang.TranslationProvider;
+import org.mtr.mod.screen.MTRScreenBase;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** One-car-at-a-time editor for the ordered VehicleCar list in an MTR siding. */
 public final class SidingPhysicsScreen extends MTRScreenBase {
@@ -60,9 +60,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
     @Override
     protected void init2() {
         super.init2();
-        if (workingCars.isEmpty()) {
-            return;
-        }
+        if (workingCars.isEmpty()) return;
+
         CarPhysicsConfig config = workingCars.get(carIndex);
         motorized = config.motorized();
         motorType = config.motorType();
@@ -82,16 +81,18 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         addChild(new ClickableWidget(bogies));
         addChild(new ClickableWidget(brakePressure));
 
-        motorizedButton = button(left, top + 154, 110, 20, motorized ? "mtr4physics.gui.motorized_on" : "mtr4physics.gui.motorized_off",
+        motorizedButton = button(left, top + 154, 110, 20, "mtr4physics.gui.motorized_on",
                 ignored -> {
                     motorized = !motorized;
                     motorizedButton.setMessage2(text(motorized ? "mtr4physics.gui.motorized_on" : "mtr4physics.gui.motorized_off"));
                 });
-        motorTypeButton = button(left + 120, top + 154, 110, 20, motorType == MotorType.AC_VVVF ? "mtr4physics.gui.motor_ac" : "mtr4physics.gui.motor_dc",
+        motorizedButton.setMessage2(text(motorized ? "mtr4physics.gui.motorized_on" : "mtr4physics.gui.motorized_off"));
+        motorTypeButton = button(left + 120, top + 154, 110, 20, "mtr4physics.gui.motor_ac",
                 ignored -> {
                     motorType = motorType == MotorType.AC_VVVF ? MotorType.DC_SERIES : MotorType.AC_VVVF;
                     motorTypeButton.setMessage2(text(motorType == MotorType.AC_VVVF ? "mtr4physics.gui.motor_ac" : "mtr4physics.gui.motor_dc"));
                 });
+        motorTypeButton.setMessage2(text(motorType == MotorType.AC_VVVF ? "mtr4physics.gui.motor_ac" : "mtr4physics.gui.motor_dc"));
         addChild(new ClickableWidget(motorizedButton));
         addChild(new ClickableWidget(motorTypeButton));
 
@@ -126,23 +127,21 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
     public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
         super.render(graphicsHolder, mouseX, mouseY, delta);
         if (workingCars.isEmpty()) {
-            graphicsHolder.drawText(text("mtr4physics.gui.no_cars"), 12, 20, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+            graphicsHolder.drawText(mutableText("mtr4physics.gui.no_cars"), 12, 20, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
             return;
         }
         String vehicleId = siding.getVehicleCars().get(carIndex).getVehicleId();
-        graphicsHolder.drawText(text("mtr4physics.gui.title"), 12, 12, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(text("mtr4physics.gui.car", carIndex + 1, siding.getVehicleCars().size(), vehicleId), 12, 34, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(text("mtr4physics.gui.mass"), 12, 62, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(text("mtr4physics.gui.power"), 12, 92, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(text("mtr4physics.gui.motors"), 12, 122, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(text("mtr4physics.gui.bogies"), 12, 152, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        graphicsHolder.drawText(text("mtr4physics.gui.brake"), 12, 182, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.title"), 12, 12, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.car", carIndex + 1, siding.getVehicleCars().size(), vehicleId), 12, 34, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.mass"), 12, 62, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.power"), 12, 92, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.motors"), 12, 122, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.bogies"), 12, 152, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
+        graphicsHolder.drawText(mutableText("mtr4physics.gui.brake"), 12, 182, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
     }
 
     private void openPage(int nextIndex) {
-        if (nextIndex < 0 || nextIndex >= workingCars.size()) {
-            return;
-        }
+        if (nextIndex < 0 || nextIndex >= workingCars.size()) return;
         captureCurrent();
         MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, previousScreen, nextIndex)));
     }
@@ -158,9 +157,7 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
     }
 
     private void captureCurrent() {
-        if (mass == null || carIndex >= workingCars.size()) {
-            return;
-        }
+        if (mass == null || carIndex >= workingCars.size()) return;
         double massKg = Double.parseDouble(mass.getText2());
         double powerKw = Double.parseDouble(power.getText2());
         int motors = Integer.parseInt(motorsPerBogie.getText2());
@@ -170,22 +167,27 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
                 motorized ? motors : 0, bogieCount, brakeKpa));
     }
 
-    private TextFieldWidgetExtension field(int x, int y, int width, int height, int maxLength,
-                                           String filter, String initial) {
-        TextFieldWidgetExtension field = new TextFieldWidgetExtension(x, y, width, height, maxLength, TextCase.DEFAULT, filter, null);
+    private TextFieldWidgetExtension field(int x, int y, int fieldWidth, int fieldHeight,
+                                           int maxLength, String filter, String initial) {
+        TextFieldWidgetExtension field = new TextFieldWidgetExtension(x, y, fieldWidth, fieldHeight,
+                maxLength, TextCase.DEFAULT, filter, null);
         field.setText2(initial);
         return field;
     }
 
-    private ButtonWidgetExtension button(int x, int y, int width, int height, String key,
-                                         java.util.function.Consumer<Object> action) {
-        ButtonWidgetExtension button = new ButtonWidgetExtension(x, y, width, height, action::accept);
+    private ButtonWidgetExtension button(int x, int y, int buttonWidth, int buttonHeight,
+                                         String key, Consumer<Object> action) {
+        ButtonWidgetExtension button = new ButtonWidgetExtension(x, y, buttonWidth, buttonHeight, action::accept);
         button.setMessage2(text(key));
         return button;
     }
 
-    private static Text text(String key, Object... args) {
-        return new Text(TextHelper.translatable(key, args).data);
+    private static Text text(String key) {
+        return new Text(mutableText(key).data);
+    }
+
+    private static MutableText mutableText(String key, Object... args) {
+        return TextHelper.translatable(key, args);
     }
 
     private static String decimalFilter() {
