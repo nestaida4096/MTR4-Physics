@@ -1,12 +1,62 @@
 package dev.oyama.mtr4physics.sound;
-import org.junit.jupiter.api.Test;import org.junit.jupiter.api.io.TempDir;import java.nio.file.*;import static org.junit.jupiter.api.Assertions.*;
-class SoundPackGeneratorTest{
- @TempDir Path dir;
- private PhysicalPcmSynthesizer.State s(double v){return new PhysicalPcmSynthesizer.State(v,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);}
- @Test void exportsSixValidPcmFiles()throws Exception{var f=SoundPackGenerator.generatePack(dir,s(15),22050,.25);assertEquals(6,f.size());assertFalse(Files.exists(dir.resolve("motor.wav")));for(Path p:f){byte[]b=Files.readAllBytes(p);assertEquals("RIFF",new String(b,0,4));assertEquals("WAVE",new String(b,8,4));assertEquals(b.length-44,(b[40]&255)|((b[41]&255)<<8)|((b[42]&255)<<16)|((b[43]&255)<<24));}}
- @Test void waveformDependsOnPhysicalSpeed(){var a=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.ROLLING,s(5),22050,2048,0);var b=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.ROLLING,s(25),22050,2048,0);assertFalse(java.util.Arrays.equals(a,b));}
- @Test void turnoutAddsMultiImpactJointSignature(){var plain=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);var turnout=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,1);var a=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,plain,22050,4096,0);var b=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,turnout,22050,4096,0);assertFalse(java.util.Arrays.equals(a,b));}
- @Test void allPhysicalChannelsProduceSignalForTheirExcitation(){var state=new PhysicalPcmSynthesizer.State(18,.43,25,320000,-18000,700000,.004,.008,.04,1.8,150,65000,.28,.7);for(var channel:PhysicalPcmSynthesizer.Channel.values()){short[] samples=PhysicalPcmSynthesizer.render(channel,state,22050,55_125,0);long absolute=0;for(short sample:samples)absolute+=Math.abs((int)sample);assertTrue(absolute>1000,"silent channel: "+channel);}}
- @Test void brakeExhaustIsBroadbandRatherThanOnePureTone(){var state=new PhysicalPcmSynthesizer.State(0,.43,25,120000,-30000,700000,.003,.008,.04,1.8,150,65000,.28,0);short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,state,22050,8192,0);int signChanges=0;for(int i=1;i<samples.length;i++)if((samples[i-1]<0&&samples[i]>=0)||(samples[i-1]>=0&&samples[i]<0))signChanges++;assertTrue(signChanges>500,"exhaust spectrum is too tonal");}
- @Test void rejectsInvalidState(){assertThrows(IllegalArgumentException.class,()->s(-1));}
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class SoundPackGeneratorTest {
+    @TempDir Path dir;
+    private PhysicalPcmSynthesizer.State s(double v) {
+        return new PhysicalPcmSynthesizer.State(v,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
+    }
+    private static double rms(short[] a) { return PhysicalPcmSynthesizer.measure(a).rms(); }
+
+    @Test void exportsSixValidPcmFiles() throws Exception {
+        var files=SoundPackGenerator.generatePack(dir,s(15),22050,.25);
+        assertEquals(6,files.size()); assertFalse(Files.exists(dir.resolve("motor.wav")));
+        for(Path p:files){byte[] b=Files.readAllBytes(p);assertEquals("RIFF",new String(b,0,4));
+            assertEquals("WAVE",new String(b,8,4));
+            assertEquals(b.length-44,(b[40]&255)|((b[41]&255)<<8)|((b[42]&255)<<16)|((b[43]&255)<<24));}
+    }
+    @Test void rollingSpectrumChangesWithVehicleSpeed() {
+        var low=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.ROLLING,s(5),22050,8192,0);
+        var high=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.ROLLING,s(25),22050,8192,0);
+        assertFalse(java.util.Arrays.equals(low,high));
+        assertNotEquals(PhysicalPcmSynthesizer.measure(low).zeroCrossings(),
+                PhysicalPcmSynthesizer.measure(high).zeroCrossings());
+    }
+    @Test void flangeSpectrumChangesWithCurveAndFrictionState() {
+        var tight=new PhysicalPcmSynthesizer.State(22,.43,25,300000,-10000,700000,.003,.01,.02,1,80,60000,.42,0);
+        var broad=new PhysicalPcmSynthesizer.State(22,.43,25,300000,-10000,700000,.003,.01,.02,1,600,60000,.12,0);
+        var a=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.FLANGE,tight,22050,8192,0);
+        var b=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.FLANGE,broad,22050,8192,0);
+        assertFalse(java.util.Arrays.equals(a,b));
+        assertTrue(rms(a)>rms(b));
+    }
+    @Test void turnoutAddsMultiImpactJointSignature() {
+        var plain=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
+        var turnout=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,1);
+        var a=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,plain,22050,55125,0);
+        var b=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,turnout,22050,55125,0);
+        assertFalse(java.util.Arrays.equals(a,b));
+    }
+    @Test void everyChannelHasMeasurableOutputWhenItsExcitationIsPresent() {
+        var state=new PhysicalPcmSynthesizer.State(18,.43,25,320000,-18000,700000,.004,.008,.04,1.8,150,65000,.38,.7);
+        for(var channel:PhysicalPcmSynthesizer.Channel.values()){
+            short[] samples=PhysicalPcmSynthesizer.render(channel,state,22050,55125,0);
+            var m=PhysicalPcmSynthesizer.measure(samples);
+            assertTrue(m.peak()>0.001,"silent channel: "+channel);
+            assertTrue(m.rms()>0.00001,"RMS too low: "+channel+" "+m);
+            assertTrue(m.activeRatio()>0,"no active samples: "+channel);
+        }
+    }
+    @Test void brakeExhaustIsBroadbandRatherThanOnePureTone() {
+        var state=new PhysicalPcmSynthesizer.State(0,.43,25,120000,-30000,700000,.003,.008,.04,1.8,150,65000,.28,0);
+        short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,state,22050,8192,0);
+        var m=PhysicalPcmSynthesizer.measure(samples);
+        assertTrue(m.zeroCrossings()>500,"exhaust spectrum is too tonal: "+m);
+        assertTrue(m.rms()>0.0001,"exhaust is too quiet: "+m);
+    }
+    @Test void rejectsInvalidState(){assertThrows(IllegalArgumentException.class,()->s(-1));}
 }
