@@ -179,12 +179,15 @@ public final class PhysicalPcmSynthesizer {
                     if(brakeFlow>1e-5){
                         double pneumaticNoise=noiseAt(i,0xB4A1L);
                         brakeLow+=.16*(pneumaticNoise-brakeLow);
-                        double flowScale=Math.sqrt(Math.min(1,pneumaticMassFlow/.012));
+                        // Keep the reference flow above typical small-valve flow so that valve-area
+                        // changes remain audible instead of both cases saturating at the same ceiling.
+                        double flowRatio=Math.max(0,pneumaticMassFlow)/.12;
+                        double flowScale=Math.sqrt(Math.min(1,flowRatio));
                         double turbulent=(pneumaticNoise-brakeLow)*flowScale;
-                        // Flow controls loudness; valve opening and mass flow shift the pipe/valve resonances.
-                        double flowPitch=Math.sqrt(Math.max(0,pneumaticMassFlow)/.012);
-                        brakePipe.retune(180+Math.min(520,flowPitch*520));
-                        brakeValve.retune(360+Math.min(1500,flowPitch*1500));
+                        // Flow and valve opening independently control loudness and resonant pitch.
+                        double flowPitch=Math.sqrt(Math.min(1,flowRatio));
+                        brakePipe.retune(180+520*flowPitch);
+                        brakeValve.retune(360+1500*flowPitch);
                         double flowGain=flowScale*(.12+.88*valveOpening);
                         v=flowGain*(.055*turbulent+.28*brakePipe.step(turbulent)
                                 +.12*brakeValve.step(turbulent*.55));
