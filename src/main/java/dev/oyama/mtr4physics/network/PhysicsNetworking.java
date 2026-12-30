@@ -5,6 +5,7 @@ import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
 import dev.oyama.mtr4physics.physics.MotorType;
 import dev.oyama.mtr4physics.physics.WorldPhysicsSettingsManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -24,6 +25,8 @@ public final class PhysicsNetworking {
     }
 
     public static void registerServer() {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                server.execute(() -> sendAllSnapshots(handler.player)));
         ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
             server.execute(() -> sendSnapshot(player, sidingId));
@@ -53,6 +56,20 @@ public final class PhysicsNetworking {
                     sendSnapshot(player, sidingId);
                 }
             });
+        });
+    }
+
+    private static void sendAllSnapshots(ServerPlayerEntity player) {
+        WorldPhysicsSettingsManager.getAllCars().forEach((key, cars) -> {
+            try {
+                long sidingId = Long.parseLong(key);
+                PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+                out.writeLong(sidingId);
+                writeCars(out, cars);
+                ServerPlayNetworking.send(player, SYNC, out);
+            } catch (NumberFormatException exception) {
+                MTR4Physics.LOGGER.warn("Skipping non-numeric siding id in physics settings: {}", key);
+            }
         });
     }
 
