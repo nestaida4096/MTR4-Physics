@@ -6,6 +6,9 @@
   "mixins": [
     "VehiclePhysicsMixin"
   ],
+  "client": [
+    "client.SidingScreenMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
