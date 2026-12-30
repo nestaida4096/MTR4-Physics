@@ -59,6 +59,26 @@ class SoundPackGeneratorTest {
         short[] tail=java.util.Arrays.copyOfRange(samples,start,end);
         assertTrue(rms(tail)>0.00005,"joint impact has no audible resonant tail: "+PhysicalPcmSynthesizer.measure(tail));
     }
+    @Test void jointModelEmitsSeparateImpactsForMultipleAxles() {
+        var state=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
+        short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,state,22050,44100,0);
+        // Four representative axle positions: 0, 2.5, 15 and 17.5 m.
+        double[] expectedSeconds={.417,.556,1.25,1.389};
+        for(double event:expectedSeconds){
+            int start=(int)((event-.012)*22050), end=(int)((event+.035)*22050);
+            short[] window=java.util.Arrays.copyOfRange(samples,Math.max(0,start),Math.min(samples.length,end));
+            assertTrue(rms(window)>0.00002,"missing axle joint impact near "+event+" s");
+        }
+    }
+    @Test void spatialRoughnessIsDeterministicAndSpeedChangesItsTemporalSignature() {
+        var state=new PhysicalPcmSynthesizer.State(12,.43,25,300000,-10000,700000,.003,.001,.002,.08,150,60000,.3,0);
+        short[] first=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.SUSPENSION,state,22050,8192,0);
+        short[] repeat=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.SUSPENSION,state,22050,8192,0);
+        assertArrayEquals(first,repeat,"same spatial track and state must render deterministically");
+        var faster=new PhysicalPcmSynthesizer.State(24,.43,25,300000,-10000,700000,.003,.001,.002,.08,150,60000,.3,0);
+        short[] fast=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.SUSPENSION,faster,22050,8192,0);
+        assertFalse(java.util.Arrays.equals(first,fast),"spatial roughness must be traversed at vehicle speed");
+    }
     @Test void suspensionRespondsToSpeedDependentTrackRoughness() {
         var slow=new PhysicalPcmSynthesizer.State(8,.43,25,300000,-10000,700000,.003,.001,.002,.08,150,60000,.3,0);
         var fast=new PhysicalPcmSynthesizer.State(28,.43,25,300000,-10000,700000,.003,.001,.002,.08,150,60000,.3,0);
