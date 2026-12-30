@@ -3,15 +3,21 @@
   "id": "mtr4physics",
   "version": "${version}",
   "name": "MTR4 Physics",
-  "description": "Per-car traction, braking, suspension and dynamic sound simulation for MTR 4.",
+  "description": "Per-car traction, braking, lateral dynamics and generated running-sound events for MTR 4.",
   "authors": ["Oyama142857"],
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
     "main": [
       "dev.oyama.mtr4physics.MTR4Physics"
+    ],
+    "client": [
+      "dev.oyama.mtr4physics.network.MTR4PhysicsClient"
     ]
   },
+  "mixins": [
+    "mtr4physics.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.15.0",
     "minecraft": "1.20.1",
