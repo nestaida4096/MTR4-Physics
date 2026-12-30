@@ -81,9 +81,10 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(suspensionBase*3.3,3,rate),
                 new Resonator(95+speedNorm*30,2,rate)};
         double bogieZ=0,bogieV=0,bodyZ=0,bodyV=0;
-        double bogieMass=acoustic.bogieFrameMassKg(),bodyMass=35_000.0;
-        double primaryK=acoustic.primarySpringNPerM(),primaryC=acoustic.primaryDamperNsPerM();
-        double secondaryK=acoustic.secondarySpringNPerM(),secondaryC=acoustic.secondaryDamperNsPerM();
+        double bogieMass=meanBogieMass(s.carAcoustics());
+        double bodyMass=Math.max(10_000.0,s.normalForceN()/9.80665/s.carAcoustics().size());
+        double primaryK=meanPrimarySpring(s.carAcoustics()),primaryC=meanPrimaryDamper(s.carAcoustics());
+        double secondaryK=meanSecondarySpring(s.carAcoustics()),secondaryC=meanSecondaryDamper(s.carAcoustics());
         double previousTrackZ=0;
         double flangeBase=clampRange(430+wheelHz*24+creepage*9500,350,4200);
         Resonator[] flangeModes={new Resonator(flangeBase,5,rate),
@@ -172,7 +173,15 @@ public final class PhysicalPcmSynthesizer {
                     double bodyInput=accel*.22+s.lateralVelocityMps()*2.4+s.lateralDisplacementM()*13;
                     // Track roughness is a spatially sampled broadband input. Its temporal rate follows vehicle speed,
                     // so a stationary vehicle does not acquire artificial rolling excitation.
-                    double roughnessSample=spatialNoiseAt(distance,0x51A7L,0.012);
+                    double roughnessSample=0;
+                    int roughnessSources=0;
+                    for(int car=0;car<s.carAcoustics().size();car++){
+                        for(double bogieCentre:s.carAcoustics().get(car).bogieCentersM()){
+                            roughnessSample+=spatialNoiseAt(distance+car*20.0+bogieCentre,0x51A7L+car,0.012);
+                            roughnessSources++;
+                        }
+                    }
+                    roughnessSample/=Math.max(1,roughnessSources);
                     double trackZ=roughnessSample*.0012;
                     double trackV=(trackZ-previousTrackZ)/dt; previousTrackZ=trackZ;
                     suspensionRoughLow+=.035*(roughnessSample-suspensionRoughLow);
@@ -198,11 +207,11 @@ public final class PhysicalPcmSynthesizer {
                         // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
                         double independentSlip=spatialNoiseAt(distance,991,0.006);
                         flangeSlipEnvelope+=.012*(Math.abs(independentSlip)-flangeSlipEnvelope);
-                        double lateralSlipVelocity=speed*creepage;
+                        double lateralSlipVelocity=creepage;
                         double frictionForce=s.friction()*s.normalForceN()
                                 *Math.tanh(lateralSlipVelocity/.08);
                         double frictionPower=frictionForce*Math.abs(lateralSlipVelocity);
-                        double frictionDrive=clamp(frictionPower/180_000.0);
+                        double frictionDrive=clamp(frictionPower/1_800.0);
                         double stickSlip=(n*(.30+.70*squeal)+independentSlip*.22)*(.25+.75*frictionDrive);
                         double response=0;
                         for(int k=0;k<3;k++)response+=flangeModes[k].step(stickSlip*wheelLoad)/(k+1.0);
@@ -223,6 +232,21 @@ public final class PhysicalPcmSynthesizer {
         for(int i=0;i<samples.length;i++){int x=Math.abs((int)samples[i]);peak=Math.max(peak,x);sum+=(double)x*x;
             if(x>=96)active++;if(i>0&&((samples[i-1]<0&&samples[i]>=0)||(samples[i-1]>=0&&samples[i]<0)))cross++;}
         return new Metrics(Math.sqrt(sum/samples.length)/32768.0,peak/32768.0,active/(double)samples.length,cross);
+    }
+    private static double meanBogieMass(List<CarAcousticConfig> configs){
+        return configs.stream().mapToDouble(CarAcousticConfig::bogieFrameMassKg).average().orElse(2500);
+    }
+    private static double meanPrimarySpring(List<CarAcousticConfig> configs){
+        return configs.stream().mapToDouble(CarAcousticConfig::primarySpringNPerM).average().orElse(1_200_000);
+    }
+    private static double meanPrimaryDamper(List<CarAcousticConfig> configs){
+        return configs.stream().mapToDouble(CarAcousticConfig::primaryDamperNsPerM).average().orElse(18_000);
+    }
+    private static double meanSecondarySpring(List<CarAcousticConfig> configs){
+        return configs.stream().mapToDouble(CarAcousticConfig::secondarySpringNPerM).average().orElse(650_000);
+    }
+    private static double meanSecondaryDamper(List<CarAcousticConfig> configs){
+        return configs.stream().mapToDouble(CarAcousticConfig::secondaryDamperNsPerM).average().orElse(28_000);
     }
     /** Compressible ideal-gas orifice flow, including the choked-flow branch. */
     private static double compressibleMassFlow(double upstreamPa,double downstreamPa,double areaM2,double cd){
