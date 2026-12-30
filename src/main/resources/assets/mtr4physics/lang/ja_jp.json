@@ -1,0 +1,19 @@
+{
+  "mtr4physics.gui.open": "物理設定",
+  "mtr4physics.gui.title": "車両別物理設定",
+  "mtr4physics.gui.no_cars": "この側線には車両がありません。",
+  "mtr4physics.gui.car": "車両 %1$s / %2$s: %3$s",
+  "mtr4physics.gui.mass": "質量 (kg)",
+  "mtr4physics.gui.power": "電動機出力 (kW/台)",
+  "mtr4physics.gui.motors": "台車あたりの電動機数",
+  "mtr4physics.gui.bogies": "台車数",
+  "mtr4physics.gui.brake": "ブレーキシリンダ圧力 (kPa)",
+  "mtr4physics.gui.motorized_on": "電動車: はい",
+  "mtr4physics.gui.motorized_off": "電動車: いいえ",
+  "mtr4physics.gui.motor_ac": "電動機: AC VVVF",
+  "mtr4physics.gui.motor_dc": "電動機: 直流直巻",
+  "mtr4physics.gui.previous": "前の車両",
+  "mtr4physics.gui.next": "次の車両",
+  "mtr4physics.gui.save": "保存",
+  "mtr4physics.gui.cancel": "キャンセル"
+}
