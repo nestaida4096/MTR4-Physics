@@ -24,11 +24,10 @@ public abstract class SidingScreenMixin {
     private void mtr4physics$addEditorButton(CallbackInfo ci) {
         try {
             Object value = mtr4physics$getField(getClass(), "savedRailBase").get(this);
-            if (!(value instanceof Siding siding)) {
-                return;
-            }
+            if (!(value instanceof Siding siding)) return;
             ScreenExtension screen = (ScreenExtension) this;
-            ButtonWidgetExtension button = new ButtonWidgetExtension(12, 12, 112, 20, ignored ->
+            int screenWidth = mtr4physics$getField(getClass(), "width").getInt(this);
+            ButtonWidgetExtension button = new ButtonWidgetExtension(Math.max(8, screenWidth - 124), 12, 112, 20, ignored ->
                     MinecraftClient.getInstance().openScreen(new Screen(new SidingPhysicsScreen(siding, screen, 0))));
             button.setMessage2(new Text(TextHelper.translatable("mtr4physics.gui.open").data));
             screen.addChild(new ClickableWidget(button));
