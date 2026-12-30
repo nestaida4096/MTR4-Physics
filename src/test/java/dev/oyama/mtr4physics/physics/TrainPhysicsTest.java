@@ -26,15 +26,15 @@ class TrainPhysicsTest {
         var poweredOnly = List.of(motorCar(40_000, MotorType.AC_VVVF, 150));
         var withTrailer = List.of(motorCar(40_000, MotorType.AC_VVVF, 150), trailer(35_000));
 
-        assertEquals(40_000, TrainPhysics.totalMassKg(poweredOnly));
-        assertEquals(75_000, TrainPhysics.totalMassKg(withTrailer));
+        assertEquals(40_000, TrainPhysics.totalMassKg(poweredOnly), 1e-9);
+        assertEquals(75_000, TrainPhysics.totalMassKg(withTrailer), 1e-9);
         assertEquals(
                 TractionModel.availableTractiveEffortNewtons(poweredOnly, 10),
                 TractionModel.availableTractiveEffortNewtons(withTrailer, 10),
                 1e-9
         );
-        assertTrue(TrainPhysics.accelerationMps2(withTrailer, 10, 1.0)
-                < TrainPhysics.accelerationMps2(poweredOnly, 10, 1.0));
+        assertTrue(TrainPhysics.accelerationMps2(withTrailer, 10, 3.0)
+                < TrainPhysics.accelerationMps2(poweredOnly, 10, 3.0));
     }
 
     @Test
