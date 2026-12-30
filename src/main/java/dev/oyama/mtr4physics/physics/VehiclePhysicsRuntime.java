@@ -80,7 +80,6 @@ public final class VehiclePhysicsRuntime {
             if (clientside) {
                 RuntimeState audioState = STATES.get(vehicle);
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
-                double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
                 double dt = Math.max(0.001, elapsedMillis / 1000.0);
                 double brakeRate = (brakePa - audioState.audioBrakePressurePa) / dt;
