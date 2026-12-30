@@ -29,6 +29,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
     }
 
     public static void request(long sidingId) {
+        SIDING_CACHE.remove(sidingId);
         if (ClientPlayNetworking.canSend(PhysicsNetworking.REQUEST)) {
             PacketByteBuf buf = PacketByteBufs.create();
             buf.writeLong(sidingId);
