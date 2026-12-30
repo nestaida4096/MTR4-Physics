@@ -1,9 +1,9 @@
 package dev.oyama.mtr4physics.physics;
 
+import dev.oyama.mtr4physics.MTR4Physics;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.WorldSavePath;
-import dev.oyama.mtr4physics.MTR4Physics;
 
 import java.io.IOException;
 import java.util.List;
@@ -25,16 +25,38 @@ public final class WorldPhysicsSettingsManager {
         return settings == null ? List.of() : settings.getCars(sidingId);
     }
 
-    public static synchronized void setCars(String sidingId, List<CarPhysicsConfig> cars) {
-        requireLoaded();
+    /** Persists before returning; on failure the in-memory change is rolled back. */
+    public static synchronized void setCars(String sidingId, List<CarPhysicsConfig> cars) throws IOException {
+        requireWritable();
+        List<CarPhysicsConfig> previous = settings.getCars(sidingId);
+        boolean existed = settings.sidings().containsKey(sidingId);
         settings.setCars(sidingId, cars);
-        saveCurrent();
+        try {
+            store.save(settings);
+        } catch (IOException exception) {
+            if (existed) {
+                settings.setCars(sidingId, previous);
+            } else {
+                settings.removeSiding(sidingId);
+            }
+            throw exception;
+        }
     }
 
-    public static synchronized void removeSiding(String sidingId) {
-        requireLoaded();
+    /** Persists before returning; on failure the in-memory change is rolled back. */
+    public static synchronized void removeSiding(String sidingId) throws IOException {
+        requireWritable();
+        List<CarPhysicsConfig> previous = settings.getCars(sidingId);
+        boolean existed = settings.sidings().containsKey(sidingId);
         settings.removeSiding(sidingId);
-        saveCurrent();
+        try {
+            store.save(settings);
+        } catch (IOException exception) {
+            if (existed) {
+                settings.setCars(sidingId, previous);
+            }
+            throw exception;
+        }
     }
 
     private static synchronized void load(MinecraftServer server) {
@@ -67,9 +89,12 @@ public final class WorldPhysicsSettingsManager {
         }
     }
 
-    private static void requireLoaded() {
+    private static void requireWritable() throws IOException {
         if (settings == null) {
             throw new IllegalStateException("World physics settings are not loaded");
+        }
+        if (store == null) {
+            throw new IOException("World physics settings are read-only because the existing file could not be loaded");
         }
     }
 }
