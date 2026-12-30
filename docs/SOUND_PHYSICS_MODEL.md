@@ -114,6 +114,20 @@ rotation order and adds second and third orders. Estimated reservoir pressure,
 flow and configured nominal load modulate the order amplitudes. The runtime
 reservoir remains a reduced-order estimate rather than telemetry.
 
+## Tonality correction
+
+The compressor channel no longer uses one-sample impulses at each shaft cycle.
+It uses continuous shaft-order components (orders 1–4), low-level broadband
+mechanical excitation, and small deterministic RPM variation. This reduces the
+artificial vertical impulse comb while retaining rotation-order dependence.
+
+The flange channel now uses temporal stick-slip excitation rather than only
+spatially interpolated excitation. Its wheel-mode resonators have lower Q and
+are retuned continuously by contact variation and frictional power. This is
+intended to reduce persistent horizontal spectral lines. It remains a reduced
+model: actual wheel/rail contact-patch modes and measured creep-force curves
+are needed for validated squeal prediction.
+
 ## References
 
 - D. J. Thompson, B. Hemsworth and N. Vincent, “Experimental validation of the
