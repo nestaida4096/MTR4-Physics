@@ -71,6 +71,49 @@ body displacement and velocity; those state variables excite low-frequency
 structural resonators. The adapter uses a provisional per-mass stiffness and
 damping until vehicle-specific suspension parameters are available.
 
+## Per-car geometry and component models
+
+Each `CarPhysicsConfig` now carries a `CarAcousticConfig`. Older settings
+files and callers that do not contain this field receive explicit provisional
+defaults. The acoustic configuration includes axle coordinates and bogie-centre
+coordinates, bogie-frame mass, primary and secondary spring/damper coefficients,
+brake-valve effective area and discharge coefficient, and compressor rated RPM
+and nominal load.
+
+Rail-joint impacts are generated independently for every configured axle
+coordinate. The runtime combines the per-car acoustic configurations and offsets
+successive cars by a provisional 20 m consist pitch. That pitch is a temporary
+assumption and should become a per-car body-length/position field when the MTR
+consist geometry is available.
+
+Rolling excitation now uses independent spatial roughness profiles and response
+paths for wheel, rail and sleeper instead of feeding one identical signal to
+all three resonators. This is a reduced-order separation, not a full coupled
+wheel/rail receptance solution.
+
+The suspension renderer now integrates a two-mass vertical system: track input
+acts on the bogie frame through the primary suspension, and the bogie frame
+acts on the car body through the secondary suspension. The current car-body
+mass is provisionally 35,000 kg; bogie-frame mass and spring/damper values are
+per-car parameters. Lateral response remains an additional low-frequency input.
+
+Curve squeal now estimates friction force from normal load, friction coefficient
+and lateral creepage velocity using a saturating friction law. Frictional power
+controls the broadband stick-slip excitation that drives wheel modes. It is
+still not a full nonlinear transient contact solver and requires measured
+friction-creepage curves and wheel modal data for calibration.
+
+Brake exhaust now estimates effective valve opening from pressure-release rate
+and computes compressible ideal-gas orifice mass flow, including choked and
+unchoked regimes. Valve area and discharge coefficient are per-car parameters.
+Because MTR does not expose actual valve position or reservoir pressure, the
+opening estimate remains a proxy.
+
+Compressor sound now uses configured shaft RPM to establish the fundamental
+rotation order and adds second and third orders. Estimated reservoir pressure,
+flow and configured nominal load modulate the order amplitudes. The runtime
+reservoir remains a reduced-order estimate rather than telemetry.
+
 ## References
 
 - D. J. Thompson, B. Hemsworth and N. Vincent, “Experimental validation of the
