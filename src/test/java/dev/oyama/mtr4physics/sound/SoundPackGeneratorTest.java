@@ -1,6 +1,7 @@
 package dev.oyama.mtr4physics.sound;
 
 import org.junit.jupiter.api.Test;
+import dev.oyama.mtr4physics.physics.CarAcousticConfig;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -93,6 +94,68 @@ class SoundPackGeneratorTest {
         var m=PhysicalPcmSynthesizer.measure(samples);
         assertTrue(m.zeroCrossings()>500,"exhaust spectrum is too tonal: "+m);
         assertTrue(m.rms()>0.0001,"exhaust is too quiet: "+m);
+    }
+    @Test void perCarAxleGeometryChangesJointEventSignature() {
+        var shortWheelbase=new CarAcousticConfig(java.util.List.of(-4.0,-2.0,2.0,4.0),
+                java.util.List.of(-3.0,3.0),2500,1_200_000,18_000,650_000,28_000,
+                1.8e-4,.72,1450,.65);
+        var longWheelbase=new CarAcousticConfig(java.util.List.of(-8.0,-5.0,5.0,8.0),
+                java.util.List.of(-6.5,6.5),2500,1_200_000,18_000,650_000,28_000,
+                1.8e-4,.72,1450,.65);
+        var base=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
+        var a=new PhysicalPcmSynthesizer.State(base.speedMps(),base.wheelRadiusM(),base.jointSpacingM(),
+                base.brakePressurePa(),base.brakePressureRatePaS(),base.compressorPressurePa(),base.compressorFlowM3s(),
+                base.lateralDisplacementM(),base.lateralVelocityMps(),base.lateralAccelerationMps2(),
+                base.curveRadiusM(),base.normalForceN(),base.friction(),base.branchFactor(),java.util.List.of(shortWheelbase));
+        var b=new PhysicalPcmSynthesizer.State(base.speedMps(),base.wheelRadiusM(),base.jointSpacingM(),
+                base.brakePressurePa(),base.brakePressureRatePaS(),base.compressorPressurePa(),base.compressorFlowM3s(),
+                base.lateralDisplacementM(),base.lateralVelocityMps(),base.lateralAccelerationMps2(),
+                base.curveRadiusM(),base.normalForceN(),base.friction(),base.branchFactor(),java.util.List.of(longWheelbase));
+        assertFalse(java.util.Arrays.equals(
+                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,a,22050,44100,0),
+                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.RAIL_JOINT,b,22050,44100,0)));
+    }
+    @Test void compressorRotationOrderFollowsConfiguredRpm() {
+        var slow=CarAcousticConfig.defaults();
+        var fast=new CarAcousticConfig(slow.axlePositionsM(),slow.bogieCentersM(),slow.bogieFrameMassKg(),
+                slow.primarySpringNPerM(),slow.primaryDamperNsPerM(),slow.secondarySpringNPerM(),
+                slow.secondaryDamperNsPerM(),slow.brakeValveAreaM2(),slow.brakeValveDischargeCoefficient(),
+                2100,.85);
+        var base=s(18);
+        var a=new PhysicalPcmSynthesizer.State(base.speedMps(),base.wheelRadiusM(),base.jointSpacingM(),
+                base.brakePressurePa(),base.brakePressureRatePaS(),base.compressorPressurePa(),.004,
+                base.lateralDisplacementM(),base.lateralVelocityMps(),base.lateralAccelerationMps2(),
+                base.curveRadiusM(),base.normalForceN(),base.friction(),base.branchFactor(),java.util.List.of(slow));
+        var b=new PhysicalPcmSynthesizer.State(base.speedMps(),base.wheelRadiusM(),base.jointSpacingM(),
+                base.brakePressurePa(),base.brakePressureRatePaS(),base.compressorPressurePa(),.004,
+                base.lateralDisplacementM(),base.lateralVelocityMps(),base.lateralAccelerationMps2(),
+                base.curveRadiusM(),base.normalForceN(),base.friction(),base.branchFactor(),java.util.List.of(fast));
+        assertFalse(java.util.Arrays.equals(
+                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.COMPRESSOR,a,22050,8192,0),
+                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.COMPRESSOR,b,22050,8192,0)));
+    }
+    @Test void brakeValveAreaChangesCompressibleExhaustOutput() {
+        var base=CarAcousticConfig.defaults();
+        var small=new CarAcousticConfig(base.axlePositionsM(),base.bogieCentersM(),base.bogieFrameMassKg(),
+                base.primarySpringNPerM(),base.primaryDamperNsPerM(),base.secondarySpringNPerM(),
+                base.secondaryDamperNsPerM(),8e-5,base.brakeValveDischargeCoefficient(),
+                base.compressorRatedRpm(),base.compressorLoad());
+        var large=new CarAcousticConfig(base.axlePositionsM(),base.bogieCentersM(),base.bogieFrameMassKg(),
+                base.primarySpringNPerM(),base.primaryDamperNsPerM(),base.secondarySpringNPerM(),
+                base.secondaryDamperNsPerM(),3.6e-4,base.brakeValveDischargeCoefficient(),
+                base.compressorRatedRpm(),base.compressorLoad());
+        var state=new PhysicalPcmSynthesizer.State(0,.43,25,320000,-180000,700000,.003,.008,.04,1.8,150,65000,.28,0);
+        var a=new PhysicalPcmSynthesizer.State(state.speedMps(),state.wheelRadiusM(),state.jointSpacingM(),
+                state.brakePressurePa(),state.brakePressureRatePaS(),state.compressorPressurePa(),state.compressorFlowM3s(),
+                state.lateralDisplacementM(),state.lateralVelocityMps(),state.lateralAccelerationMps2(),
+                state.curveRadiusM(),state.normalForceN(),state.friction(),state.branchFactor(),java.util.List.of(small));
+        var b=new PhysicalPcmSynthesizer.State(state.speedMps(),state.wheelRadiusM(),state.jointSpacingM(),
+                state.brakePressurePa(),state.brakePressureRatePaS(),state.compressorPressurePa(),state.compressorFlowM3s(),
+                state.lateralDisplacementM(),state.lateralVelocityMps(),state.lateralAccelerationMps2(),
+                state.curveRadiusM(),state.normalForceN(),state.friction(),state.branchFactor(),java.util.List.of(large));
+        assertFalse(java.util.Arrays.equals(
+                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,a,22050,8192,0),
+                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,b,22050,8192,0)));
     }
     @Test void rejectsInvalidState(){assertThrows(IllegalArgumentException.class,()->s(-1));}
 }
