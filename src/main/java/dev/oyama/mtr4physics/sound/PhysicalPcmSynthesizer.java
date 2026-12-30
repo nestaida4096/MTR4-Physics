@@ -189,8 +189,10 @@ public final class PhysicalPcmSynthesizer {
                         brakePipe.retune(180+520*flowPitch);
                         brakeValve.retune(360+1500*flowPitch);
                         double flowGain=flowScale*(.12+.88*valveOpening);
-                        v=flowGain*(.055*turbulent+.28*brakePipe.step(turbulent)
-                                +.12*brakeValve.step(turbulent*.55));
+                        // Retain a direct turbulent-flow component so modest valve openings remain audible;
+                        // pipe and valve resonances add coloration rather than carrying the entire signal.
+                        v=flowGain*(.42*turbulent+.28*brakePipe.step(turbulent)
+                                +.16*brakeValve.step(turbulent*.55));
                     }
                 }
                 case SUSPENSION -> {
