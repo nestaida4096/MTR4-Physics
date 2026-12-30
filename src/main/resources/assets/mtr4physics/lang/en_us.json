@@ -15,5 +15,18 @@
   "mtr4physics.gui.previous": "Previous",
   "mtr4physics.gui.next": "Next",
   "mtr4physics.gui.save": "Save",
-  "mtr4physics.gui.cancel": "Cancel"
+  "mtr4physics.gui.cancel": "Cancel",
+  "mtr4physics.gui.acoustic_parameters": "Acoustic / axle settings",
+  "mtr4physics.gui.acoustic_title": "Per-car acoustic and vibration parameters",
+  "mtr4physics.gui.axle_positions": "Axle positions (m, comma-separated)",
+  "mtr4physics.gui.bogie_centres": "Bogie centre positions (m)",
+  "mtr4physics.gui.bogie_mass": "Bogie frame mass (kg)",
+  "mtr4physics.gui.primary_spring": "Primary spring rate (N/m)",
+  "mtr4physics.gui.primary_damper": "Primary damping (Ns/m)",
+  "mtr4physics.gui.secondary_spring": "Secondary spring rate (N/m)",
+  "mtr4physics.gui.secondary_damper": "Secondary damping (Ns/m)",
+  "mtr4physics.gui.brake_valve_area": "Brake valve area (m²)",
+  "mtr4physics.gui.valve_discharge": "Valve discharge coefficient (0–1)",
+  "mtr4physics.gui.compressor_rpm": "Compressor speed (rpm)",
+  "mtr4physics.gui.compressor_load": "Compressor nominal load (0–1)"
 }
