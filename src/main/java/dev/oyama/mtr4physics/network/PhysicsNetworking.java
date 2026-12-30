@@ -30,7 +30,13 @@ public final class PhysicsNetworking {
         });
         ServerPlayNetworking.registerGlobalReceiver(UPDATE, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
-            List<CarPhysicsConfig> cars = readCars(buf);
+            List<CarPhysicsConfig> cars;
+            try {
+                cars = readCars(buf);
+            } catch (RuntimeException invalidPacket) {
+                MTR4Physics.LOGGER.warn("Rejected malformed physics settings packet from {}", player.getGameProfile().getName());
+                return;
+            }
             server.execute(() -> {
                 if (!server.getPlayerManager().isOperator(player.getGameProfile())) {
                     MTR4Physics.LOGGER.warn("Rejected physics settings update from {} without operator permission", player.getGameProfile().getName());
