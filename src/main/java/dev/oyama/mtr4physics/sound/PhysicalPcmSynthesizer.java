@@ -65,11 +65,14 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(clampRange(flangeBase*2.55,700,8500),3.8,rate)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
         double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
-        int prevJoint=(int)Math.floor(phase0*passHz);
+        int[] axleOffsetsCm={0,250,1500,1750};
+        int[] previousAxleJoint=new int[axleOffsetsCm.length];
+        for(int a=0;a<axleOffsetsCm.length;a++) previousAxleJoint[a]=(int)Math.floor((phase0*speed+axleOffsetsCm[a]/100.0)/s.jointSpacingM());
         int prevCompressor=(int)Math.floor(phase0*compressorHz);
         double prevBranchAge=-1;
         for(int i=0;i<frames;i++){
-            double t=phase0+i*dt, n=noiseAt((long)Math.floor(t*rate),channel.ordinal()*7919L+17);
+            double t=phase0+i*dt, distance=t*speed;
+            double n=spatialNoiseAt(distance,channel.ordinal()*7919L+17,0.025);
             double v=0;
             switch(channel){
                 case ROLLING -> {
@@ -83,8 +86,13 @@ public final class PhysicalPcmSynthesizer {
                 }
                 case RAIL_JOINT -> {
                     if(passHz>.001){
-                        int joint=(int)Math.floor(t*passHz);
-                        double impulse=joint!=prevJoint?1:0; prevJoint=joint;
+                        double impulse=0;
+                        for(int axle=0;axle<axleOffsetsCm.length;axle++){
+                            int joint=(int)Math.floor((distance+axleOffsetsCm[axle]/100.0)/s.jointSpacingM());
+                            if(joint!=previousAxleJoint[axle]) impulse+=1.0;
+                            previousAxleJoint[axle]=joint;
+                        }
+                        impulse=Math.min(1.8,impulse);
                         double severity=wheelLoad*clamp(speed/12.0)*(0.4+.6*clamp(s.jointSpacingM()/25));
                         v=1.05*(jointRail.step(impulse*severity)+.82*jointWheel.step(impulse*severity)
                                 +.58*jointSleeper.step(impulse*severity));
@@ -126,7 +134,7 @@ public final class PhysicalPcmSynthesizer {
                     double bodyInput=accel*.22+s.lateralVelocityMps()*2.4+s.lateralDisplacementM()*13;
                     // Track roughness is a spatially sampled broadband input. Its temporal rate follows vehicle speed,
                     // so a stationary vehicle does not acquire artificial rolling excitation.
-                    double roughnessSample=noiseAt((long)Math.floor(t*rate),0x51A7L);
+                    double roughnessSample=spatialNoiseAt(distance,0x51A7L,0.012);
                     suspensionRoughLow+=.035*(roughnessSample-suspensionRoughLow);
                     suspensionRoughMid+=.18*(roughnessSample-suspensionRoughMid);
                     double trackRoughness=(roughnessSample-suspensionRoughLow)*.72
@@ -141,7 +149,7 @@ public final class PhysicalPcmSynthesizer {
                 case FLANGE -> {
                     if(squeal>.001){
                         // Broadband stick-slip excitation through load-dependent wheel modes; no fixed squeal oscillator.
-                        double independentSlip=noiseAt((long)Math.floor(t*rate),991);
+                        double independentSlip=spatialNoiseAt(distance,991,0.006);
                         flangeSlipEnvelope+=.012*(Math.abs(independentSlip)-flangeSlipEnvelope);
                         double stickSlip=n*(.45+.55*squeal)+independentSlip*.22;
                         double response=0;
@@ -163,6 +171,13 @@ public final class PhysicalPcmSynthesizer {
         for(int i=0;i<samples.length;i++){int x=Math.abs((int)samples[i]);peak=Math.max(peak,x);sum+=(double)x*x;
             if(x>=96)active++;if(i>0&&((samples[i-1]<0&&samples[i]>=0)||(samples[i-1]>=0&&samples[i]<0)))cross++;}
         return new Metrics(Math.sqrt(sum/samples.length)/32768.0,peak/32768.0,active/(double)samples.length,cross);
+    }
+    private static double spatialNoiseAt(double distance,long seed,double spacing){
+        double coordinate=distance/spacing; long left=(long)Math.floor(coordinate); double fraction=coordinate-left;
+        double a=noiseAt(left,seed), b=noiseAt(left+1,seed);
+        // Smooth interpolation avoids sample-rate-shaped white noise while retaining track-local roughness.
+        double blend=fraction*fraction*(3.0-2.0*fraction);
+        return a+(b-a)*blend;
     }
     private static double noiseAt(long index,long seed){long x=(index+1)*0x9E3779B97F4A7C15L^seed;x^=x>>>30;x*=0xBF58476D1CE4E5B9L;x^=x>>>27;x*=0x94D049BB133111EBL;x^=x>>>31;return ((x>>>40)/(double)(1L<<24))*2.0-1.0;}
     private static double clamp(double x){return Math.max(0,Math.min(1,x));}
