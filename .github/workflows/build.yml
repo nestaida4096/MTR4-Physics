@@ -42,7 +42,7 @@ jobs:
             exit 0
           fi
           echo "MTR_JAR=$MTR_JAR" > build/mtr-api-inspection.txt
-          jar tf "$MTR_JAR" | grep -E '(Siding|Vehicle|Train).*\.class$' | head -n 100 > build/mtr-api-classes.txt || true
+          jar tf "$MTR_JAR" | grep -E '(^|/)(Siding|Vehicle|VehicleExtraData|VehicleCar|VehicleSchema|PathData|Vector|SidingScreen|SavedRailScreenBase|VehicleExtension|PersistentVehicleData|Oscillation|MTRScreenBase)\.class$' | sort -u > build/mtr-api-classes.txt || true
           while IFS= read -r entry; do
             class_name=$(printf '%s' "$entry" | sed 's#/#.#g; s#\.class$##')
             echo "===== $class_name =====" >> build/mtr-api-inspection.txt
