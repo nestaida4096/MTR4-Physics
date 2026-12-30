@@ -241,14 +241,21 @@ public final class PhysicalPcmSynthesizer {
     private static final class Resonator {
         private final double coefficient;
         private final double radiusSquared;
-        private double y1, y2;
+        private final double inputGain;
+        private double y1, y2, previousInput;
         private Resonator(double frequency, double q, int sampleRate) {
             double radius = Math.exp(-Math.PI * frequency / (q * sampleRate));
-            coefficient = 2.0 * radius * Math.cos(2.0 * Math.PI * frequency / sampleRate);
+            double omega = 2.0 * Math.PI * frequency / sampleRate;
+            coefficient = 2.0 * radius * Math.cos(omega);
             radiusSquared = radius * radius;
+            inputGain = 2.0 * (1.0 - radius) * Math.sin(omega);
         }
         private double step(double input) {
-            double result = (1.0 - radiusSquared) * input + coefficient * y1 - radiusSquared * y2;
+            // Differentiated excitation rejects static offsets while preserving
+            // transient impacts and broadband vibration around the modal frequency.
+            double excitation = input - previousInput;
+            previousInput = input;
+            double result = inputGain * excitation + coefficient * y1 - radiusSquared * y2;
             y2 = y1;
             y1 = result;
             return result;
