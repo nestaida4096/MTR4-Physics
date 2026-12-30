@@ -80,20 +80,14 @@ public final class VehiclePhysicsRuntime {
             if (clientside) {
                 RuntimeState audioState = STATES.get(vehicle);
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
-                double motorPowerW = effective.stream().filter(CarPhysicsConfig::motorized)
-                        .mapToDouble(car -> car.motorPowerKwPerMotor() * 1000.0
-                                * car.motorsPerBogie() * car.bogieCount()).sum();
-                double motorOmega = Math.max(1.0, speedMps / 0.43 * 5.2);
-                double torque = motorPowerW / motorOmega;
-                double current = motorPowerW / 600.0;
+                double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
                 double dt = Math.max(0.001, elapsedMillis / 1000.0);
-                double brakeRate = (brakePa - audioState.previousBrakePressureKpa * 1000.0) / dt;
-                audioState.previousBrakePressureKpa = brakePa / 1000.0;
+                double brakeRate = (brakePa - audioState.audioBrakePressurePa) / dt;
+                audioState.audioBrakePressurePa = brakePa;
                 PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
-                        Math.max(0, speedAfterMtr * 1000.0), torque, current, motorOmega * 4.0 / (2 * Math.PI),
-                        0.43, 5.2, 25.0, brakePa, brakeRate, 0, 0,
-                        0, 0, 0, 10_000, totalMass * 9.80665, 0.25);
+                        Math.max(0, speedAfterMtr * 1000.0), 0.43, 25.0, brakePa, brakeRate,
+                        0, 0, 0, 0, 0, 10_000, totalMass * 9.80665, 0.25);
                 ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
                         coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
             }
@@ -166,6 +160,7 @@ public final class VehiclePhysicsRuntime {
     private static final class RuntimeState {
         private double previousSpeedMps;
         private double previousBrakePressureKpa;
+        private double audioBrakePressurePa;
         private SoundEventModel.Intensities sound = new SoundEventModel.Intensities(0, 0, 0, 0, 0, 0);
     }
 }
