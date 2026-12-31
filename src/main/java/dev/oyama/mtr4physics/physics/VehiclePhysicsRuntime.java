@@ -49,6 +49,9 @@ public final class VehiclePhysicsRuntime {
             String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
             if (cars.isEmpty()) {
+                electricalDiagnostic(vehicleId,
+                        "Traction startup rejected: vehicle={} reason=NO_CAR_PHYSICS_PROFILE siding={} powerLevel={}",
+                        vehicleId, sidingId, powerLevel);
                 ElectricalRuntime.setUnavailable(vehicleId);
                 publishUnavailableTelemetry(vehicleId);
                 return false;
@@ -56,28 +59,45 @@ public final class VehiclePhysicsRuntime {
             double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
             ElectricalSystemModel.Substation substation = resolveSubstation(vehicle, extra, progress, sidingId);
             if (substation == null) {
+                electricalDiagnostic(vehicleId,
+                        "Traction startup rejected: vehicle={} reason=NO_SUBSTATION_IN_COVERAGE dimension={} siding={} railProgress={}",
+                        vehicleId, safeDimension(vehicle), sidingId, progress);
                 ElectricalRuntime.setUnavailable(vehicleId);
                 publishUnavailableTelemetry(vehicleId);
                 return false;
             }
             ElectricalSystemModel.Substation supply = attenuatedSupply(substation, vehicle, progress);
             if (supply == null) {
+                electricalDiagnostic(vehicleId,
+                        "Traction startup rejected: vehicle={} reason=VEHICLE_POSITION_UNAVAILABLE substation={} railProgress={}",
+                        vehicleId, substation.sectionId(), progress);
                 ElectricalRuntime.setUnavailable(vehicleId);
                 publishUnavailableTelemetry(vehicleId);
                 return false;
             }
+            double notchScale = Math.min(1.4, powerLevel / 5.0);
             double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
-                    .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()).sum();
+                    .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * notchScale).sum();
             ElectricalRuntime.update(vehicleId, supply.sectionId(), vehicleId,
                     Long.toString(sidingId), requestedKw, 0, supply);
             ElectricalRuntime.solvePending();
             ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
             ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
+            electricalDiagnostic(vehicleId,
+                    "Traction startup evaluation: vehicle={} section={} substation={} distanceAdjustedVoltage={}V requestedKw={} notch={} state={} telemetry={}V/{}A available={}",
+                    vehicleId, supply.sectionId(), substation.sectionId(), supply.nominalVoltageV(),
+                    requestedKw, powerLevel, state, measured.voltageV(), measured.currentA(), measured.available());
             VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
                     vehicleId, System.currentTimeMillis(), measured.voltageV(), measured.currentA(),
                     0, 0, 0, state.sivAvailable(), state.tractionAvailable(),
                     state.regenerativeBrakingAvailable(), true, false));
-            return state.tractionAvailable() && measured.available() && measured.voltageV() > 1.0;
+            boolean available = state.tractionAvailable() && measured.available() && measured.voltageV() > 1.0;
+            if (!available) {
+                electricalDiagnostic(vehicleId,
+                        "Traction startup rejected: vehicle={} reason=ELECTRICAL_EVALUATION_FAILED section={} state={} voltage={}V measuredAvailable={}",
+                        vehicleId, supply.sectionId(), state, measured.voltageV(), measured.available());
+            }
+            return available;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             MTR4Physics.LOGGER.error("Fail-safe traction startup check failed; startup is inhibited", exception);
             try {
