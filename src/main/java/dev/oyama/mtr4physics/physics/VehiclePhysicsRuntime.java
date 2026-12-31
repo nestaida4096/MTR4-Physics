@@ -103,8 +103,11 @@ public final class VehiclePhysicsRuntime {
                     ElectricalRuntime.setUnavailable(runtimeVehicleId);
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                 }
-                if (powerLevel > 0 && !electricalState.tractionAvailable()) {
-                    tractionScale = 0;
+                if (powerLevel > 0) {
+                    // Brownout reduces available motor torque continuously instead of
+                    // behaving as an all-or-nothing contactor at the minimum voltage.
+                    tractionScale = electricalState.tractionAvailable()
+                            ? tractionScale * electricalState.tractionPowerFactor() : 0;
                 }
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
                     // The transition model below creates the short force gap before air pressure builds.
