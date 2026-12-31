@@ -26,6 +26,7 @@ public final class PhysicsNetworking {
     public static final Identifier SYNC = new Identifier(MTR4Physics.MOD_ID, "physics_sync");
     public static final Identifier ELECTRICAL_UPDATE = new Identifier(MTR4Physics.MOD_ID, "electrical_update");
     public static final Identifier ELECTRICAL_SYNC = new Identifier(MTR4Physics.MOD_ID, "electrical_sync");
+    public static final Identifier RAIL_BINDING_UPDATE = new Identifier(MTR4Physics.MOD_ID, "rail_binding_update");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
 
@@ -46,6 +47,28 @@ public final class PhysicsNetworking {
         ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
             server.execute(() -> sendSnapshot(player, sidingId));
+        });
+        ServerPlayNetworking.registerGlobalReceiver(RAIL_BINDING_UPDATE, (server, player, handler, buf, responseSender) -> {
+            String railHexId = buf.readString(128);
+            String sectionId = buf.readString(128);
+            server.execute(() -> {
+                if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
+                try {
+                    String railKey = "rail:" + railHexId;
+                    if (sectionId.isBlank()) {
+                        WorldPhysicsSettingsManager.unbindRailSection(railKey);
+                    } else {
+                        if (!WorldPhysicsSettingsManager.getSubstations().containsKey(sectionId)) {
+                            MTR4Physics.LOGGER.warn("Rejected rail binding to unknown electrical section {}", sectionId);
+                            return;
+                        }
+                        WorldPhysicsSettingsManager.bindRailSection(railKey, sectionId);
+                    }
+                    MTR4Physics.LOGGER.info("Updated rail electrical binding {} -> {}", railKey, sectionId);
+                } catch (IOException | RuntimeException exception) {
+                    MTR4Physics.LOGGER.error("Could not update rail electrical binding " + railHexId, exception);
+                }
+            });
         });
         ServerPlayNetworking.registerGlobalReceiver(ELECTRICAL_UPDATE, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
