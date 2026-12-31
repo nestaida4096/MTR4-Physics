@@ -98,7 +98,7 @@ public final class CarAcousticScreen extends MTRScreenBase {
             CarPhysicsConfig old = workingCars.get(carIndex);
             workingCars.set(carIndex, new CarPhysicsConfig(old.motorized(), old.motorType(),
                     old.massKg(), old.motorPowerKwPerMotor(), old.motorsPerBogie(),
-                    old.bogieCount(), old.brakeCylinderPressureKpa(), a));
+                    old.bogieCount(), old.brakeCylinderPressureKpa(), a, old.compressorInstalled()));
             returnToParent();
         } catch (RuntimeException exception) {
             dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn(
