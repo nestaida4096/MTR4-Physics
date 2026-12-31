@@ -49,17 +49,20 @@ public final class VehiclePhysicsRuntime {
             List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
             if (cars.isEmpty()) {
                 ElectricalRuntime.setUnavailable(vehicleId);
+                publishUnavailableTelemetry(vehicleId);
                 return false;
             }
             double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
             ElectricalSystemModel.Substation substation = resolveSubstation(vehicle, extra, progress, sidingId);
             if (substation == null) {
                 ElectricalRuntime.setUnavailable(vehicleId);
+                publishUnavailableTelemetry(vehicleId);
                 return false;
             }
             ElectricalSystemModel.Substation supply = attenuatedSupply(substation, vehicle, progress);
             if (supply == null) {
                 ElectricalRuntime.setUnavailable(vehicleId);
+                publishUnavailableTelemetry(vehicleId);
                 return false;
             }
             double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
@@ -69,11 +72,27 @@ public final class VehiclePhysicsRuntime {
             ElectricalRuntime.solvePending();
             ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
             ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
+            VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
+                    vehicleId, System.currentTimeMillis(), measured.voltageV(), measured.currentA(),
+                    0, 0, 0, state.sivAvailable(), state.tractionAvailable(),
+                    state.regenerativeBrakingAvailable(), true, false));
             return state.tractionAvailable() && measured.available() && measured.voltageV() > 1.0;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             MTR4Physics.LOGGER.error("Fail-safe traction startup check failed; startup is inhibited", exception);
+            try {
+                String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+                publishUnavailableTelemetry(vehicleId);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Preserve the original startup failure; diagnostics above contain its cause.
+            }
             return false;
         }
+    }
+
+    private static void publishUnavailableTelemetry(String vehicleId) {
+        VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
+                vehicleId, System.currentTimeMillis(), 0, 0, 0, 0, 0,
+                false, false, false, true, false));
     }
 
     /**
