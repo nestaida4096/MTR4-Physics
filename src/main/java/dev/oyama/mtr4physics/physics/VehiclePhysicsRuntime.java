@@ -87,19 +87,8 @@ public final class VehiclePhysicsRuntime {
             Object extra = read(vehicle, "vehicleExtraData");
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
             if (clientside) {
-                if (powerLevel <= 0) return;
-                String clientVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
-                VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
-                boolean serverAllowsTraction = snapshot != null && snapshot.tractionAvailable()
-                        && snapshot.electricalDataAvailable() && snapshot.contactLineVoltageV() > 1.0
-                        && System.currentTimeMillis() - snapshot.sampleTimeMillis() <= 1500;
-                if (!serverAllowsTraction) {
-                    // MTR's client replica otherwise keeps integrating its stale local speed.
-                    // Until a fresh authoritative powered snapshot arrives, hold the replica
-                    // stationary and wait for the server's next vehicle-state synchronization.
-                    write(vehicle, "speed", 0.0);
-                    write(vehicle, "railProgress", railProgressAtStart);
-                }
+                // Prediction was already calculated by apply() from the same model.
+                // Do not run a second, conflicting rollback pass here.
                 return;
             }
             if (powerLevel <= 0) return;
@@ -128,7 +117,7 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
-    public static void apply(Object vehicle, double speedAtStartMPerMs, long elapsedMillis) {
+    public static void apply(Object vehicle, double speedAtStartMPerMs, double railProgressAtStart, long elapsedMillis) {
         try {
             if (elapsedMillis <= 0) return;
             Object extra = read(vehicle, "vehicleExtraData");
@@ -184,7 +173,19 @@ public final class VehiclePhysicsRuntime {
             // Electrical section membership is an explicit persisted mapping. No
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
             ElectricalSystemModel.VehicleState electricalState = null;
-            if (!clientside) {
+            if (clientside) {
+                VehicleTelemetryApi.Snapshot authoritative = VehicleTelemetryApi.getLatest(runtimeVehicleId).orElse(null);
+                boolean fresh = authoritative != null
+                        && System.currentTimeMillis() - authoritative.sampleTimeMillis() <= 1500;
+                boolean supplied = fresh && authoritative.tractionAvailable()
+                        && authoritative.electricalDataAvailable()
+                        && authoritative.contactLineVoltageV() > 1.0;
+                electricalState = new ElectricalSystemModel.VehicleState(
+                        fresh && authoritative.sivAvailable(), supplied,
+                        fresh && authoritative.regenerativeBrakingAvailable(), supplied,
+                        supplied ? 1.0 : 0.0);
+                if (powerLevel > 0 && !supplied) tractionScale = 0;
+            } else {
                 ElectricalSystemModel.Substation nearby = nearestSubstation(vehicle, railProgress);
                 String sectionId = nearby == null ? null : nearby.sectionId();
                 String compatibilityId = Long.toString(sidingId);
@@ -294,10 +295,13 @@ public final class VehiclePhysicsRuntime {
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
             double candidateMPerMs = candidateMps / 1000.0;
-            // Server is the only authority for movement integration. Client-side
-            // MTR replicas can have stale control packets and must not integrate speed.
-            if (!clientside) write(vehicle, "speed", candidateMPerMs);
-            else candidateMps = Math.max(0, speedAfterMtr * 1000.0);
+            // Both logical sides execute the same physics equations. The server
+            // remains authoritative; the client uses the latest server electrical
+            // snapshot for prediction and is corrected by MTR state synchronization.
+            write(vehicle, "speed", candidateMPerMs);
+            if (clientside) {
+                write(vehicle, "railProgress", railProgressAtStart + candidateMPerMs * elapsedMillis);
+            }
             if (!clientside) {
                 ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
                 ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
