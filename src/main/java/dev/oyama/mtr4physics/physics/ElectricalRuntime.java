@@ -35,6 +35,9 @@ public final class ElectricalRuntime {
             String compatibilityId, double tractionKw, double regenerativeKw) {
         if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
         var substation = WorldPhysicsSettingsManager.getSubstations().get(sectionId);
+        if (substation == null) {
+            substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
+        }
         var compatibility = WorldPhysicsSettingsManager.getVehicleCompatibility().get(compatibilityId);
         if (substation == null || compatibility == null) {
             setUnavailable(vehicleId);
@@ -66,6 +69,9 @@ public final class ElectricalRuntime {
         var compatibilities = WorldPhysicsSettingsManager.getVehicleCompatibility();
         for (String sectionId : LIVE.keySet().stream().sorted().toList()) {
             var substation = substations.get(sectionId);
+            if (substation == null) {
+                substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
+            }
             Map<String, ElectricalSystemModel.VehicleDemand> live = LIVE.get(sectionId);
             if (substation == null || live == null || live.isEmpty()) {
                 SECTIONS.remove(sectionId);
