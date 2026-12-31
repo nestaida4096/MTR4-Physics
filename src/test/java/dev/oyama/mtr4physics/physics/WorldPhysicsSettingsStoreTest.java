@@ -26,7 +26,7 @@ class WorldPhysicsSettingsStoreTest {
         store.save(settings);
         WorldPhysicsSettings loaded = store.load();
 
-        assertEquals(1, loaded.schemaVersion());
+        assertEquals(WorldPhysicsSettings.CURRENT_SCHEMA_VERSION, loaded.schemaVersion());
         assertEquals(List.of(motorCar()), loaded.getCars("siding-001"));
         assertTrue(loaded.getCars("unknown-siding").isEmpty());
     }
