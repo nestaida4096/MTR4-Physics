@@ -155,21 +155,28 @@ public final class PhysicsNetworking {
     }
 
     private static void broadcastElectricalStates(net.minecraft.server.MinecraftServer server) {
-        Map<String, ElectricalSystemModel.VehicleState> states = ElectricalRuntime.vehicleSnapshots();
-        int count = (int) states.keySet().stream().filter(id -> {
-            try { Long.parseLong(id); return true; } catch (NumberFormatException ignored) { return false; }
-        }).count();
+        var snapshots = dev.oyama.mtr4physics.physics.VehicleTelemetryApi.getAllLatest().stream()
+                .filter(snapshot -> {
+                    try { Long.parseLong(snapshot.vehicleId()); return true; }
+                    catch (NumberFormatException ignored) { return false; }
+                }).toList();
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
-            out.writeVarInt(count);
-            states.forEach((id, state) -> {
-                try {
-                    out.writeLong(Long.parseLong(id));
-                    out.writeBoolean(state.sivAvailable());
-                } catch (NumberFormatException ignored) {
-                    // Runtime keys must be MTR vehicle IDs; ignore non-MTR test keys.
-                }
-            });
+            out.writeVarInt(snapshots.size());
+            for (var snapshot : snapshots) {
+                out.writeLong(Long.parseLong(snapshot.vehicleId()));
+                out.writeBoolean(snapshot.sivAvailable());
+                out.writeBoolean(snapshot.tractionAvailable());
+                out.writeBoolean(snapshot.regenerativeBrakingAvailable());
+                out.writeDouble(snapshot.contactLineVoltageV());
+                out.writeDouble(snapshot.motorCurrentA());
+                out.writeDouble(snapshot.brakePipePressureKpa());
+                out.writeDouble(snapshot.mainReservoirPressureKpa());
+                out.writeDouble(snapshot.brakeCylinderPressureKpa());
+                out.writeBoolean(snapshot.electricalDataAvailable());
+                out.writeBoolean(snapshot.pneumaticDataAvailable());
+                out.writeLong(snapshot.sampleTimeMillis());
+            }
             ServerPlayNetworking.send(player, ELECTRICAL_SYNC, out);
         }
     }
