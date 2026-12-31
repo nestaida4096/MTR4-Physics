@@ -9,7 +9,9 @@
   "client": [
     "client.SidingScreenMixin",
     "client.VehicleLateralMotionMixin",
-    "client.SivLightingMixin"
+    "client.SivLightingMixin",
+    "client.VehicleBveSoundContextMixin",
+    "client.BveVehicleSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1
