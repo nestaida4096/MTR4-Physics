@@ -19,14 +19,29 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MTR4PhysicsClient implements ClientModInitializer {
     private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
     private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
+    private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
 
     @Override
     public void onInitializeClient() {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SIDING_CACHE.clear();
             SIV_AVAILABLE.clear();
+            ADAPTER_STATUSES = List.of();
             ClientPhysicsSettingsCache.clearAll();
             client.execute(ClientPcmAudioEngine::stopAll);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ADAPTER_STATUS_SYNC, (client, handler, buf, responseSender) -> {
+            int count = Math.max(0, Math.min(128, buf.readVarInt()));
+            java.util.ArrayList<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> statuses = new java.util.ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                String id = buf.readString(128);
+                String name = buf.readString(128);
+                int active = Math.max(0, Math.min(4096, buf.readVarInt()));
+                String status = buf.readString(256);
+                statuses.add(new dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus(
+                        id, name, true, active, status));
+            }
+            client.execute(() -> ADAPTER_STATUSES = List.copyOf(statuses));
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SYNC, (client, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
@@ -47,6 +62,16 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                 SIV_AVAILABLE.putAll(snapshot);
             });
         });
+    }
+
+    public static List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> adapterStatuses() {
+        return ADAPTER_STATUSES;
+    }
+
+    public static void requestAdapterStatuses() {
+        if (ClientPlayNetworking.canSend(PhysicsNetworking.ADAPTER_STATUS_REQUEST)) {
+            ClientPlayNetworking.send(PhysicsNetworking.ADAPTER_STATUS_REQUEST, PacketByteBufs.create());
+        }
     }
 
     /** Unknown electrical state preserves native MTR lighting until a server snapshot arrives. */
