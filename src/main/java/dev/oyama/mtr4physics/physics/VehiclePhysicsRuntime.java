@@ -480,16 +480,21 @@ public final class VehiclePhysicsRuntime {
             // creates a one-tick lag; rolling it back in a second safety pass can
             // produce visible forward/backward oscillation.
             write(vehicle, "speed", candidateMPerMs);
-            write(vehicle, "railProgress", railProgressAtStart + candidateMPerMs * elapsedMillis);
+            double finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
+            write(vehicle, "railProgress", finalRailProgress);
+            double maximumBrakeCylinderKpa = configured.stream()
+                    .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
+            // Run the same pneumatic state machine on both logical sides so local
+            // sound playback follows the authoritative physical pressure model.
+            PneumaticPressureModel.State pneumatic = PneumaticPressureModel.advance(
+                    runtimeState.pneumaticState, brakeScale, maximumBrakeCylinderKpa,
+                    elapsedMillis / 1000.0);
+            runtimeState.pneumaticState = pneumatic;
+            runtimeState.mainReservoirPressurePa = pneumatic.mainReservoirKpa() * 1000.0;
+            runtimeState.compressorRunning = pneumatic.compressorRunning();
             if (!clientside) {
                 ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
                 ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
-                double maximumBrakeCylinderKpa = configured.stream()
-                        .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
-                PneumaticPressureModel.State pneumatic = PneumaticPressureModel.advance(
-                        runtimeState.pneumaticState, brakeScale, maximumBrakeCylinderKpa,
-                        elapsedMillis / 1000.0);
-                runtimeState.pneumaticState = pneumatic;
                 // Electrical measurements remain valid when the supply is absent:
                 // in that case the measured line voltage and motor current are both zero.
                 VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
@@ -502,24 +507,13 @@ public final class VehiclePhysicsRuntime {
                         true, true, liveElectrical.tractionPowerFactor()));
             }
 
-            updateGeneratedSound(vehicle, speedMps, candidateMps, railProgress, effective);
+            updateGeneratedSound(vehicle, speedMps, candidateMps,
+                    railProgressAtStart, finalRailProgress, effective);
             if (clientside) {
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
                 double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
                 double brakeRate = (brakePa - runtimeState.audioBrakePressurePa) / dtAudio;
-                double brakeApplication = Math.max(0, brakePa - runtimeState.audioBrakePressurePa);
-                runtimeState.mainReservoirPressurePa = Math.max(500_000,
-                        runtimeState.mainReservoirPressurePa - brakeApplication * 0.35);
-                if (runtimeState.mainReservoirPressurePa <= 720_000) runtimeState.compressorRunning = true;
-                if (runtimeState.mainReservoirPressurePa >= 850_000) runtimeState.compressorRunning = false;
-                double reservoirDeficit = Math.max(0, (850_000.0-runtimeState.mainReservoirPressurePa)/130_000.0);
-                double compressorFlow = runtimeState.compressorRunning ? 0.0018+0.0022*Math.min(1,reservoirDeficit) : 0.0;
-                if (compressorFlow > 0) {
-                    double pressureRise = (287.05 * 293.15 / 0.25) * 1.20 * compressorFlow * dtAudio;
-                    runtimeState.mainReservoirPressurePa = Math.min(850_000,
-                            runtimeState.mainReservoirPressurePa + pressureRise);
-                }
                 runtimeState.audioBrakePressurePa = brakePa;
                 runtimeState.sound = new SoundEventModel.Intensities(
                         runtimeState.sound.railJoint(), runtimeState.compressorRunning ? 0.55 : 0,
@@ -667,12 +661,14 @@ public final class VehiclePhysicsRuntime {
     }
 
     private static void updateGeneratedSound(Object vehicle, double previousSpeedMps, double speedMps,
-                                             double railProgress, List<CarPhysicsConfig> cars) {
+                                             double previousRailProgress, double railProgress,
+                                             List<CarPhysicsConfig> cars) {
         RuntimeState state = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
         double brakePressure = cars.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum();
         double curveRadius = estimateCurveRadius(vehicle, railProgress);
         double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
                 Math.max(0, speedMps), curveRadius, 0);
+        boolean railNodeCrossed = crossedRailNode(vehicle, previousRailProgress, railProgress);
         SoundEventModel.Input input = new SoundEventModel.Input(
                 Math.max(0, speedMps), Math.max(0, state.previousSpeedMps),
                 Math.max(0, railProgress), brakePressure, state.previousBrakePressureKpa,
@@ -681,9 +677,32 @@ public final class VehiclePhysicsRuntime {
                 speedMps < 0.01, state.previousSpeedMps > 0.1
         );
         state.previousMainReservoirPressureKpa = state.mainReservoirPressurePa / 1000.0;
-        state.sound = SoundEventModel.evaluate(input);
+        SoundEventModel.Intensities calculated = SoundEventModel.evaluate(input, railNodeCrossed);
+        state.sound = new SoundEventModel.Intensities(calculated.railJoint(),
+                state.compressorRunning ? 0.55 : 0.0, calculated.brakeExhaust(),
+                calculated.suspension(), calculated.stopImpact(), calculated.flangeSqueal());
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
+    }
+
+    /** Detect crossing of MTR PathData boundaries, which represent rail-node transitions. */
+    private static boolean crossedRailNode(Object vehicle, double previousProgress, double progress) {
+        if (!Double.isFinite(previousProgress) || !Double.isFinite(progress)
+                || Math.abs(progress - previousProgress) < 1.0E-6) return false;
+        try {
+            Object extra = read(vehicle, "vehicleExtraData");
+            Object pathObject = read(extra, "immutablePath");
+            if (!(pathObject instanceof List<?> path) || path.size() < 2) return false;
+            double low = Math.min(previousProgress, progress);
+            double high = Math.max(previousProgress, progress);
+            for (int i = 1; i < path.size(); i++) {
+                double nodeDistance = ((Number) invoke(path.get(i), "getStartDistance")).doubleValue();
+                if (nodeDistance > low && nodeDistance <= high) return true;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private static double estimateGradeSlope(Object vehicle, double progress, double sampleDistance) {
@@ -859,6 +878,7 @@ public final class VehiclePhysicsRuntime {
         private final AtoController.State atoState = new AtoController.State();
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
+        private double previousRailProgress = Double.NaN;
         private double previousBrakePressureKpa;
         private double previousMainReservoirPressureKpa = 850.0;
         private double audioBrakePressurePa;
