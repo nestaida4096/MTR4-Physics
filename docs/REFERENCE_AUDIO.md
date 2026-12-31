@@ -89,3 +89,35 @@ The first integration should use real recordings as source layers, with runtime
 control of gain, playback rate and event timing. Retain physically-derived
 state calculations for choosing and modulating recordings; do not claim that a
 mixed field recording is an isolated physical source.
+
+
+## Local WAV analysis
+
+After downloading and extracting the raw tram recordings, run:
+
+```powershell
+python tools/analyze_reference_audio.py
+```
+
+The analyzer writes `reference-audio/wav-analysis.json` and reports:
+
+- PCM peak, RMS and crest factor (dBFS)
+- zero-crossing rate
+- dominant FFT bin and spectral centroid
+- relative energy share in 20–80 Hz, 80–250 Hz, 250 Hz–1 kHz,
+  1–4 kHz and 4–12 kHz bands
+
+It uses a Hann-windowed 4096-point radix-2 FFT on up to 12 evenly distributed
+windows per recording. It has no third-party Python dependency. Run its unit
+tests with:
+
+```powershell
+python -m unittest discover -s tools -p "test_*.py" -v
+```
+
+**Interpretation limit:** the measurements are relative digital features, not
+calibrated sound-pressure levels. The field recordings contain multiple sources;
+a high-frequency share is not proof that a sample is pure flange squeal, and
+low-frequency energy is not proof that it is suspension. Match these features
+with the processed dataset's labels and speed/context fields before assigning
+recordings to a runtime sound channel.
