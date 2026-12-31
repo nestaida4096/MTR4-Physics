@@ -38,6 +38,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             ADAPTER_STATUSES = List.of();
             RAIL_BINDINGS = Map.of();
             dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
+            dev.oyama.mtr4physics.physics.VehicleStateApi.clearRemote();
             ClientPhysicsSettingsCache.clearAll();
             client.execute(MinecraftVehicleSoundEngine::clear);
         });
@@ -109,6 +110,31 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             client.execute(() -> {
                 SIDING_CACHE.put(sidingId, cars);
                 ClientPhysicsSettingsCache.put(sidingId, cars);
+            });
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.VEHICLE_STATE_SYNC, (client, handler, buf, responseSender) -> {
+            int count = Math.max(0, Math.min(4096, buf.readVarInt()));
+            java.util.ArrayList<dev.oyama.mtr4physics.physics.VehicleStateApi.Snapshot> snapshots = new java.util.ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                long vehicleId = buf.readLong();
+                long sampledAt = buf.readLong();
+                double voltage = buf.readDouble();
+                double brakePipe = buf.readDouble();
+                double reservoir = buf.readDouble();
+                double cylinder = buf.readDouble();
+                int carCount = Math.max(0, Math.min(64, buf.readVarInt()));
+                java.util.ArrayList<Double> currents = new java.util.ArrayList<>(carCount);
+                for (int car = 0; car < carCount; car++) currents.add(buf.readDouble());
+                try {
+                    snapshots.add(new dev.oyama.mtr4physics.physics.VehicleStateApi.Snapshot(
+                            vehicleId, sampledAt, voltage, currents, brakePipe, reservoir, cylinder));
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore malformed snapshots without interrupting packet processing.
+                }
+            }
+            client.execute(() -> {
+                dev.oyama.mtr4physics.physics.VehicleStateApi.clearRemote();
+                snapshots.forEach(dev.oyama.mtr4physics.physics.VehicleStateApi::receiveRemote);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ELECTRICAL_SYNC, (client, handler, buf, responseSender) -> {
