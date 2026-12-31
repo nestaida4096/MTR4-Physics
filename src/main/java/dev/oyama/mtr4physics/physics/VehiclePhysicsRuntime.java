@@ -39,7 +39,11 @@ public final class VehiclePhysicsRuntime {
             if (clientside) {
                 String clientVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
                 VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
-                return snapshot != null && snapshot.tractionAvailable()
+                // Client startup is prediction only. Missing or delayed telemetry must
+                // never cancel the local MTR startup; the server performs the hard gate.
+                if (snapshot == null
+                        || System.currentTimeMillis() - snapshot.sampleTimeMillis() > 1500) return true;
+                return snapshot.tractionAvailable()
                         && snapshot.electricalDataAvailable() && snapshot.contactLineVoltageV() > 1.0;
             }
             Object extra = read(vehicle, "vehicleExtraData");
@@ -298,11 +302,15 @@ public final class VehiclePhysicsRuntime {
                 boolean supplied = fresh && authoritative.tractionAvailable()
                         && authoritative.electricalDataAvailable()
                         && authoritative.contactLineVoltageV() > 1.0;
+                // A missing/stale packet is not proof of a power failure. Keep client
+                // prediction running until an authoritative snapshot arrives; the
+                // server-side interlock below remains decisive and corrects prediction.
+                boolean predictionAllowed = !fresh || supplied;
                 electricalState = new ElectricalSystemModel.VehicleState(
-                        fresh && authoritative.sivAvailable(), supplied,
-                        fresh && authoritative.regenerativeBrakingAvailable(), supplied,
-                        supplied ? 1.0 : 0.0);
-                if (powerLevel > 0 && !supplied) tractionScale = 0;
+                        fresh && authoritative.sivAvailable(), predictionAllowed,
+                        fresh && authoritative.regenerativeBrakingAvailable(), predictionAllowed,
+                        predictionAllowed ? (fresh ? 1.0 : 1.0) : 0.0);
+                if (powerLevel > 0 && fresh && !supplied) tractionScale = 0;
             } else {
                 ElectricalSystemModel.Substation nearby = resolveSubstation(vehicle, extra, railProgress, sidingId);
                 String sectionId = nearby == null ? null : nearby.sectionId();
