@@ -180,15 +180,22 @@ public final class VehiclePhysicsRuntime {
             if (!clientside) {
                 ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
                 ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
-                double brakeCylinderKpa = effective.stream()
+                double maximumBrakeCylinderKpa = configured.stream()
                         .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
+                PneumaticPressureModel.State pneumatic = PneumaticPressureModel.advance(
+                        runtimeState.pneumaticState, brakeScale, maximumBrakeCylinderKpa,
+                        elapsedMillis / 1000.0);
+                runtimeState.pneumaticState = pneumatic;
+                // Electrical measurements remain valid when the supply is absent:
+                // in that case the measured line voltage and motor current are both zero.
                 VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
                         runtimeVehicleId, System.currentTimeMillis(),
                         electrical.voltageV(), electrical.currentA(),
-                        0, 0, brakeCylinderKpa,
+                        pneumatic.brakePipeKpa(), pneumatic.mainReservoirKpa(),
+                        pneumatic.brakeCylinderKpa(),
                         liveElectrical.sivAvailable(), liveElectrical.tractionAvailable(),
                         liveElectrical.regenerativeBrakingAvailable(),
-                        electrical.available(), false));
+                        true, true));
             }
 
             updateGeneratedSound(vehicle, speedMps, candidateMps, railProgress, effective);
@@ -495,6 +502,7 @@ public final class VehiclePhysicsRuntime {
         private double previousSpeedMps;
         private double previousBrakePressureKpa;
         private double audioBrakePressurePa;
+        private PneumaticPressureModel.State pneumaticState = PneumaticPressureModel.initialState();
         private double mainReservoirPressurePa = 850_000;
         private boolean compressorRunning;
         private LateralDynamics.State lateralState = new LateralDynamics.State(0, 0);

@@ -91,10 +91,12 @@ public final class VehicleTelemetryHud {
             if (voltageEnabled || currentEnabled) {
                 StringBuilder electrical = new StringBuilder();
                 if (voltageEnabled) electrical.append("架線電圧 ").append(s.electricalDataAvailable()
-                        ? format(s.contactLineVoltageV(), " V") : "取得不可");
+                        ? format(s.contactLineVoltageV(), " V") : "測定不可");
                 if (voltageEnabled && currentEnabled) electrical.append("  ");
                 if (currentEnabled) electrical.append("モーター電流 ").append(s.electricalDataAvailable()
-                        ? format(s.motorCurrentA(), " A") : "取得不可");
+                        ? format(s.motorCurrentA(), " A") : "測定不可");
+                if (s.electricalDataAvailable() && !s.sivAvailable() && !s.tractionAvailable())
+                    electrical.append("  [給電なし]");
                 context.drawTextWithShadow(client.textRenderer, electrical.toString(), x + 6, y, 0xFFE6E6E6);
                 y += lineHeight;
             }
