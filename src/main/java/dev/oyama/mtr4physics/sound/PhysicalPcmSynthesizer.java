@@ -13,7 +13,19 @@ public final class PhysicalPcmSynthesizer {
             double lateralDisplacementM, double lateralVelocityMps,
             double lateralAccelerationMps2, double curveRadiusM,
             double normalForceN, double friction, double branchFactor,
-            List<CarAcousticConfig> carAcoustics) {
+            List<CarAcousticConfig> carAcoustics, double lineVoltageV, double motorCurrentA) {
+        public State(double speedMps, double wheelRadiusM, double jointSpacingM,
+                double brakePressurePa, double brakePressureRatePaS,
+                double compressorPressurePa, double compressorFlowM3s,
+                double lateralDisplacementM, double lateralVelocityMps,
+                double lateralAccelerationMps2, double curveRadiusM,
+                double normalForceN, double friction, double branchFactor,
+                List<CarAcousticConfig> carAcoustics) {
+            this(speedMps, wheelRadiusM, jointSpacingM, brakePressurePa, brakePressureRatePaS,
+                    compressorPressurePa, compressorFlowM3s, lateralDisplacementMps, lateralVelocityMps,
+                    lateralAccelerationMps2, curveRadiusM, normalForceN, friction, branchFactor,
+                    carAcoustics, 0, 0);
+        }
         public State(double speedMps, double wheelRadiusM, double jointSpacingM,
                 double brakePressurePa, double brakePressureRatePaS,
                 double compressorPressurePa, double compressorFlowM3s,
@@ -21,24 +33,26 @@ public final class PhysicalPcmSynthesizer {
                 double lateralAccelerationMps2, double curveRadiusM,
                 double normalForceN, double friction, double branchFactor) {
             this(speedMps, wheelRadiusM, jointSpacingM, brakePressurePa, brakePressureRatePaS,
-                    compressorPressurePa, compressorFlowM3s, lateralDisplacementM, lateralVelocityMps,
+                    compressorPressurePa, compressorFlowM3s, lateralDisplacementMps, lateralVelocityMps,
                     lateralAccelerationMps2, curveRadiusM, normalForceN, friction, branchFactor,
-                    List.of(CarAcousticConfig.defaults()));
+                    List.of(CarAcousticConfig.defaults()), 0, 0);
         }
         public State {
             carAcoustics = carAcoustics == null || carAcoustics.isEmpty()
                     ? List.of(CarAcousticConfig.defaults()) : List.copyOf(carAcoustics);
             double[] v = {speedMps,wheelRadiusM,jointSpacingM,brakePressurePa,brakePressureRatePaS,
                     compressorPressurePa,compressorFlowM3s,lateralDisplacementM,lateralVelocityMps,
-                    lateralAccelerationMps2,curveRadiusM,normalForceN,friction,branchFactor};
+                    lateralAccelerationMps2,curveRadiusM,normalForceN,friction,branchFactor,
+                    lineVoltageV,motorCurrentA};
             for (double x : v) if (!Double.isFinite(x)) throw new IllegalArgumentException("non-finite physical state");
             if (speedMps < 0 || wheelRadiusM <= 0 || jointSpacingM <= 0 || brakePressurePa < 0
                     || compressorPressurePa < 0 || compressorFlowM3s < 0 || curveRadiusM <= 0
-                    || normalForceN < 0 || friction < 0 || branchFactor < 0 || branchFactor > 1)
+                    || normalForceN < 0 || friction < 0 || branchFactor < 0 || branchFactor > 1
+                    || lineVoltageV < 0)
                 throw new IllegalArgumentException("invalid physical state");
         }
     }
-    public enum Channel { ROLLING, RAIL_JOINT, COMPRESSOR, BRAKE_AIR, SUSPENSION, FLANGE }
+    public enum Channel { ROLLING, RAIL_JOINT, COMPRESSOR, BRAKE_AIR, SUSPENSION, FLANGE, MOTOR }
     public record Metrics(double rms, double peak, double activeRatio, int zeroCrossings) {}
     public record SpectralMetrics(double lowBandRatio, double midBandRatio,
             double highBandRatio, double centroidHz) {}
