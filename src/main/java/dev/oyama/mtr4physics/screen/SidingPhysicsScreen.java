@@ -43,6 +43,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
     private ButtonWidgetExtension motorizedButton;
     private ButtonWidgetExtension motorTypeButton;
     private boolean motorized;
+    private boolean compressorInstalled;
+    private ButtonWidgetExtension compressorButton;
     private MotorType motorType;
     private boolean loadedSnapshot;
 
@@ -82,6 +84,7 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
 
         CarPhysicsConfig config = workingCars.get(carIndex);
         motorized = config.motorized();
+        compressorInstalled = config.compressorInstalled();
         motorType = config.motorType();
 
         int left = Math.max(12, width / 2 - 115);
@@ -113,9 +116,16 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         motorTypeButton.setMessage2(text(motorType == MotorType.AC_VVVF ? "mtr4physics.gui.motor_ac" : "mtr4physics.gui.motor_dc"));
         addChild(new ClickableWidget(motorizedButton));
         addChild(new ClickableWidget(motorTypeButton));
-        addChild(new ClickableWidget(button(left, top + 184, fieldWidth, 20,
-                "mtr4physics.gui.acoustic_parameters", ignored -> openAcousticEditor())));
+        compressorButton = button(left, top + 184, fieldWidth, 20,
+                compressorInstalled ? "mtr4physics.gui.compressor_installed" : "mtr4physics.gui.compressor_not_installed",
+                ignored -> {
+                    compressorInstalled = !compressorInstalled;
+                    compressorButton.setMessage2(text(compressorInstalled ? "mtr4physics.gui.compressor_installed" : "mtr4physics.gui.compressor_not_installed"));
+                });
+        addChild(new ClickableWidget(compressorButton));
         addChild(new ClickableWidget(button(left, top + 214, fieldWidth, 20,
+                "mtr4physics.gui.acoustic_parameters", ignored -> openAcousticEditor())));
+        addChild(new ClickableWidget(button(left, top + 244, fieldWidth, 20,
                 "mtr4physics.gui.vehicle_compatibility", ignored ->
                 MinecraftClient.getInstance().openScreen(new Screen(
                         new VehicleCompatibilityScreen(previousScreen))))));
@@ -232,7 +242,7 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         double brakeKpa = Double.parseDouble(brakePressure.getText2());
         CarAcousticConfig acoustics = workingCars.get(carIndex).acoustics();
         workingCars.set(carIndex, new CarPhysicsConfig(motorized, motorType, massKg, powerKw,
-                motorized ? motors : 0, bogieCount, brakeKpa, acoustics));
+                motorized ? motors : 0, bogieCount, brakeKpa, acoustics, compressorInstalled));
     }
 
     private TextFieldWidgetExtension field(int x, int y, int fieldWidth, int fieldHeight,
