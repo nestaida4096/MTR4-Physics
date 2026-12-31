@@ -12,6 +12,16 @@ class SoundPackGeneratorTest {
         return new PhysicalPcmSynthesizer.State(v,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
     }
     private static double rms(short[] a) { return PhysicalPcmSynthesizer.measure(a).rms(); }
+    private static double windowRmsVariation(short[] samples,int window){
+        double mean=0,square=0;int count=0;
+        for(int start=0;start+window<=samples.length;start+=window){
+            double value=rms(java.util.Arrays.copyOfRange(samples,start,start+window));
+            mean+=value;square+=value*value;count++;
+        }
+        if(count<2)return 0;
+        mean/=count;
+        return Math.sqrt(Math.max(0,square/count-mean*mean))/Math.max(1e-9,mean);
+    }
 
     @Test void exportsSixValidPcmFiles() throws Exception {
         var files=SoundPackGenerator.generatePack(dir,s(15),22050,.25);
@@ -164,6 +174,29 @@ class SoundPackGeneratorTest {
         assertFalse(java.util.Arrays.equals(
                 PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,a,22050,8192,0),
                 PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.BRAKE_AIR,b,22050,8192,0)));
+    }
+    @Test void flangeUsesLowMidMetallicContactSpectrumWithSeparateTunnelReflections() {
+        var state=new PhysicalPcmSynthesizer.State(22,.43,25,300000,-10000,700000,.003,.01,.02,1,80,60000,.42,0);
+        short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.FLANGE,state,22050,22050,0);
+        var metrics=PhysicalPcmSynthesizer.measure(samples);
+        var spectrum=PhysicalPcmSynthesizer.analyzeSpectrum(samples,22050);
+        assertTrue(metrics.rms()>.0001,"flange contact is inaudible: "+metrics);
+        assertTrue(spectrum.lowBandRatio()+spectrum.midBandRatio()>.55,
+                "flange is dominated by high-frequency noise: "+spectrum);
+        assertTrue(spectrum.centroidHz()<1500,"flange centroid is too high: "+spectrum);
+        assertTrue(windowRmsVariation(samples,2205)>.015,
+                "flange contact has no time-varying friction envelope");
+    }
+    @Test void suspensionMatchesLowFrequencyAndStructuralReferenceBands() {
+        var state=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,.35,150,60000,.3,0);
+        short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.SUSPENSION,state,22050,22050,0);
+        var metrics=PhysicalPcmSynthesizer.measure(samples);
+        var spectrum=PhysicalPcmSynthesizer.analyzeSpectrum(samples,22050);
+        assertTrue(metrics.rms()>.00005,"suspension response is inaudible: "+metrics);
+        assertTrue(spectrum.lowBandRatio()>.12,"suspension lacks low-frequency body/bogie energy: "+spectrum);
+        assertTrue(spectrum.midBandRatio()>.04,"suspension lacks structural resonance: "+spectrum);
+        assertTrue(spectrum.centroidHz()<1200,"suspension is too noise-like/high-frequency: "+spectrum);
+        assertTrue(windowRmsVariation(samples,2205)>.01,"suspension has no dynamic response");
     }
     @Test void rejectsInvalidState(){assertThrows(IllegalArgumentException.class,()->s(-1));}
 }
