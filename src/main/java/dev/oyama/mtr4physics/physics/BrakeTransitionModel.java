@@ -42,7 +42,8 @@ public final class BrakeTransitionModel {
 
         if (state.previousRegenerationAvailable && !regenerationAvailable) {
             // Electrical braking disappears immediately; air pressure cannot.
-            state.pneumaticBuildElapsedSeconds = 0;
+            // Count the first cut-out tick toward the pneumatic pressure build.
+            state.pneumaticBuildElapsedSeconds = Math.min(pneumaticBuildSeconds, dtSeconds);
         } else if (!state.previousRegenerationAvailable && regenerationAvailable) {
             state.pneumaticBuildElapsedSeconds = pneumaticBuildSeconds;
         } else if (!regenerationAvailable) {
