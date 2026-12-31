@@ -190,7 +190,8 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeString(railHexId, 128);
         buf.writeString(sectionId, 128);
-        ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_UPDATE, buf);\n        requestRailBindings();
+        ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_UPDATE, buf);
+        requestRailBindings();
     }
 
     public static void updateSubstation(ElectricalSystemModel.Substation substation) {
@@ -207,7 +208,8 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeDouble(substation.currentLimitA());
         buf.writeDouble(substation.regenerativeAbsorptionKw());
         buf.writeDouble(substation.maximumVoltageMultiplier());
-        ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);\n        requestSubstations();
+        ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);
+        requestSubstations();
     }
 
     public static void deleteVehicleCompatibility(String vehicleId) {
@@ -234,7 +236,8 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeDouble(compatibility.sivMinimumVoltageV());
         buf.writeDouble(compatibility.tractionMinimumVoltageV());
         buf.writeDouble(compatibility.regenerationCutoutVoltageV());
-        ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE, buf);\n        requestVehicleProfiles();
+        ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE, buf);
+        requestVehicleProfiles();
     }
 
     public static void updateElectrical(long sidingId,
