@@ -53,7 +53,9 @@ public final class VehicleTelemetryApi {
                     || !finiteNonNegative(contactLineVoltageV) || !Double.isFinite(motorCurrentA)
                     || !finiteNonNegative(brakePipePressureKpa)
                     || !finiteNonNegative(mainReservoirPressureKpa)
-                    || !finiteNonNegative(brakeCylinderPressureKpa)) {
+                    || !finiteNonNegative(brakeCylinderPressureKpa)
+                    || !Double.isFinite(tractionPowerFactor)
+                    || tractionPowerFactor < 0 || tractionPowerFactor > 1.5) {
                 throw new IllegalArgumentException("Invalid vehicle telemetry snapshot");
             }
         }
