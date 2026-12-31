@@ -17,6 +17,9 @@ public abstract class VehiclePhysicsMixin {
     @Unique
     private double mtr4physics$railProgressAtStart;
 
+    @Unique
+    private static int mtr4physics$simulateDiagnostics;
+
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                              int currentIndex, CallbackInfo ci) {
@@ -32,6 +35,12 @@ public abstract class VehiclePhysicsMixin {
     @Inject(method = "simulateMoving", at = @At("TAIL"), remap = false)
     private void mtr4physics$applyPhysics(long millisElapsed, @Coerce Object vehiclePositions,
                                           int currentIndex, CallbackInfo ci) {
+        if (++mtr4physics$simulateDiagnostics >= 200) {
+            mtr4physics$simulateDiagnostics = 0;
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                    "MTR Vehicle.simulateMoving hook active: vehicleClass={}, elapsedMs={}",
+                    getClass().getName(), millisElapsed);
+        }
         VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart, millisElapsed);
         VehiclePhysicsRuntime.enforceMovementSafety(
                 this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart);
