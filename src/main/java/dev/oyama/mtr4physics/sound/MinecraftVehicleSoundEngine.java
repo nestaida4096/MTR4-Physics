@@ -7,6 +7,7 @@ import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.random.Random;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -19,17 +20,22 @@ public final class MinecraftVehicleSoundEngine {
 
     public static void tick(String vehicleId, SoundEventModel.Intensities sound,
             double speedMps, double x, double y, double z,
-            double compressorX, double compressorY, double compressorZ) {
+            double compressorX, double compressorY, double compressorZ,
+            List<double[]> railJointPositions) {
         if (vehicleId == null || sound == null || !Double.isFinite(x)
                 || !Double.isFinite(y) || !Double.isFinite(z)) return;
         play(vehicleId, "rolling", speedMps > 2.0, 700, 0.12, 0.9 + speedMps / 100.0,
                 x, y, z);
         // One-shot pulse on the tick where an actual track-node crossing is detected.
         // Pitch is linear: 0 at 0 km/h, 1 at 40 km/h, and continues above 1 thereafter.
-        int jointImpacts = Math.max(0, Math.min(8, (int) Math.round(sound.railJoint())));
-        for (int impact = 0; impact < jointImpacts; impact++) {
-            play(vehicleId, "rail_joint", true, 0, 1.0,
-                    SoundEventModel.railJointPitch(speedMps), x, y, z);
+        if (railJointPositions != null) {
+            for (double[] joint : railJointPositions) {
+                if (joint == null || joint.length < 3
+                        || !Double.isFinite(joint[0]) || !Double.isFinite(joint[1])
+                        || !Double.isFinite(joint[2])) continue;
+                play(vehicleId, "rail_joint", true, 0, 1.0,
+                        SoundEventModel.railJointPitch(speedMps), joint[0], joint[1], joint[2]);
+            }
         }
         play(vehicleId, "compressor", sound.compressor() > 0.10, 1200, sound.compressor(),
                 1.0, compressorX, compressorY, compressorZ);

@@ -470,26 +470,12 @@ public final class VehiclePhysicsRuntime {
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
             double candidateMPerMs = candidateMps / 1000.0;
-            // Both logical sides execute the same physics equations. The server
-            // remains authoritative; the client uses the latest server electrical
-            // snapshot for prediction and is corrected by MTR state synchronization.
-            // MTR has already advanced railProgress using its pre-physics speed
-            // earlier in simulateMoving(). Replace that provisional displacement on
-            // both logical sides with the same integrated speed used above. Keeping
-            // the native displacement on the server while overwriting only speed
-            // creates a one-tick lag; rolling it back in a second safety pass can
-            // produce visible forward/backward oscillation.
-            // MTR's server simulation is authoritative. The client still computes
-            // local audio/lateral prediction, but must not overwrite its independently
-            // synchronized speed or rail progress with a second physics integration.
-            double finalRailProgress;
-            if (clientside) {
-                finalRailProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
-            } else {
-                write(vehicle, "speed", candidateMPerMs);
-                finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
-                write(vehicle, "railProgress", finalRailProgress);
-            }
+            // Predict longitudinal motion on both logical sides. The server remains
+            // authoritative, while local client integration removes the visible wait
+            // for the next MTR state packet. Authoritative snapshots reconcile drift.
+            write(vehicle, "speed", candidateMPerMs);
+            double finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
+            write(vehicle, "railProgress", finalRailProgress);
             double maximumBrakeCylinderKpa = configured.stream()
                     .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
             // Run the same pneumatic state machine on both logical sides so local
@@ -566,9 +552,12 @@ public final class VehiclePhysicsRuntime {
                         ? electricalTelemetry.motorCurrentA() : 0;
                 double[] soundPosition = trackPosition(vehicle, finalRailProgress);
                 double[] compressorPosition = compressorPosition(vehicle, finalRailProgress, effective);
+                List<double[]> jointPositions = railAxleJointCrossingPositions(
+                        vehicle, railProgressAtStart, finalRailProgress, effective.size());
                 MinecraftVehicleSoundEngine.tick(runtimeVehicleId, runtimeState.sound,
                         speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2],
-                        compressorPosition[0], compressorPosition[1], compressorPosition[2]);
+                        compressorPosition[0], compressorPosition[1], compressorPosition[2],
+                        jointPositions);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
@@ -697,8 +686,9 @@ public final class VehiclePhysicsRuntime {
         double curveRadius = estimateCurveRadius(vehicle, railProgress);
         double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
                 Math.max(0, speedMps), curveRadius, 0);
-        int railJointImpacts = countRailAxleJointCrossings(
+        List<double[]> railJointPositions = railAxleJointCrossingPositions(
                 vehicle, previousRailProgress, railProgress, cars.size());
+        int railJointImpacts = railJointPositions.size();
         SoundEventModel.Input input = new SoundEventModel.Input(
                 Math.max(0, speedMps), Math.max(0, state.previousSpeedMps),
                 Math.max(0, railProgress), brakePressure, state.previousBrakePressureKpa,
@@ -751,22 +741,18 @@ public final class VehiclePhysicsRuntime {
     }
 
     /**
-     * Count every axle crossing a PathData boundary, not merely the first
-     * boundary crossed by the vehicle centre. Each configured car contributes
-     * four axle positions; the 20 m car pitch matches the consist position
-     * fallback used by the per-car sound positioning path.
+     * Locate each axle impact at the actual PathData boundary crossed by that
+     * axle. Rear-car impacts must not all be replayed at the leading vehicle.
      */
-    private static int countRailAxleJointCrossings(
+    private static List<double[]> railAxleJointCrossingPositions(
             Object vehicle, double previousProgress, double progress, int carCount) {
         if (!Double.isFinite(previousProgress) || !Double.isFinite(progress)
-                || Math.abs(progress - previousProgress) < 1.0E-6 || carCount <= 0) return 0;
+                || Math.abs(progress - previousProgress) < 1.0E-6 || carCount <= 0) return List.of();
         try {
             Object extra = read(vehicle, "vehicleExtraData");
             Object pathObject = read(extra, "immutablePath");
-            if (!(pathObject instanceof List<?> path) || path.size() < 2) return 0;
-            int impacts = 0;
-            double low = Math.min(previousProgress, progress);
-            double high = Math.max(previousProgress, progress);
+            if (!(pathObject instanceof List<?> path) || path.size() < 2) return List.of();
+            List<double[]> positions = new ArrayList<>();
             double direction = Math.signum(progress - previousProgress);
             double[] axleOffsetsM = {0.0, 2.5, 15.0, 17.5};
             for (int car = 0; car < carCount; car++) {
@@ -782,13 +768,13 @@ public final class VehiclePhysicsRuntime {
                         boolean crossed = direction > 0
                                 ? nodeDistance > axleLow && nodeDistance <= axleHigh
                                 : nodeDistance >= axleLow && nodeDistance < axleHigh;
-                        if (crossed) impacts++;
+                        if (crossed) positions.add(trackPosition(vehicle, nodeDistance));
                     }
                 }
             }
-            return Math.min(8, impacts);
+            return positions.size() <= 8 ? List.copyOf(positions) : List.copyOf(positions.subList(0, 8));
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return 0;
+            return List.of();
         }
     }
 
