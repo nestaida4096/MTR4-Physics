@@ -90,3 +90,19 @@ Cloth Config等のConfigライブラリを利用する。物理機能・音響�
 5. 車体・台車の左右振動を実装する。
 6. 動的走行音のMinecraft再生アダプターとConfig画面を実装する。
 7. 編成構成、曲線、速度域、制動、音響無効化、負荷時性能を検証する。
+
+
+## 車両状態 API
+
+他Modから車両識別ID（MTRの安定した10進数ID文字列）を使って、サーバー権威の車両状態を取得できる。
+
+`dev.oyama.mtr4physics.physics.VehicleStateApi` の主なメソッド：
+
+- `getState(String vehicleId, int carIndex)`: 指定号車のモーター電流と、編成共通の架線電圧・ブレーキ管圧力・主空気だめ圧力・ブレーキシリンダー圧力をまとめて取得する。号車インデックスは0始まり。
+- `getContactLineVoltageV(String vehicleId)`: 架線電圧（V）。
+- `getMotorCurrentA(String vehicleId, int carIndex)`: 指定号車のモーター電流（A）。力行は正、回生は負。
+- `getBrakePipePressureKpa(String vehicleId)`: ブレーキ管圧力（kPa）。
+- `getMainReservoirPressureKpa(String vehicleId)`: 主空気だめ圧力（kPa）。
+- `getBrakeCylinderPressureKpa(String vehicleId)`: ブレーキシリンダー圧力（kPa）。
+
+各取得メソッドは `Optional` / `OptionalDouble` を返す。車両未登録・未計測・範囲外の号車インデックスでは空値となる。値はサーバー側シミュレーションから更新される。
