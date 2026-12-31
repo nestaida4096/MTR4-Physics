@@ -391,6 +391,7 @@ public final class PhysicsNetworking {
             buf.writeDouble(a.brakeValveDischargeCoefficient());
             buf.writeDouble(a.compressorRatedRpm());
             buf.writeDouble(a.compressorLoad());
+            buf.writeBoolean(car.compressorInstalled());
         }
     }
 
@@ -414,7 +415,8 @@ public final class PhysicsNetworking {
             CarAcousticConfig acoustic = new CarAcousticConfig(axles,bogieCentres,
                     buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readDouble(),
                     buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readDouble());
-            cars.add(new CarPhysicsConfig(motorized, MotorType.values()[motorType], mass, power, motors, bogies, brake, acoustic));
+            boolean compressorInstalled = buf.readBoolean();
+            cars.add(new CarPhysicsConfig(motorized, MotorType.values()[motorType], mass, power, motors, bogies, brake, acoustic, compressorInstalled));
         }
         return List.copyOf(cars);
     }
