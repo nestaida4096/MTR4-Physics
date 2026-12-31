@@ -1,10 +1,6 @@
 package dev.oyama.mtr4physics.sound;
 
-/**
- * Converts physical state changes into normalized sound-event intensities.
- * The client audio adapter can consume these values without allocating a new
- * sound instance every tick.
- */
+/** Converts physical state changes into normalized sound-event intensities. */
 public final class SoundEventModel {
     public record Input(
             double speedMps,
@@ -42,7 +38,12 @@ public final class SoundEventModel {
     private SoundEventModel() {}
 
     public static Intensities evaluate(Input in) {
-        double rail = pulse(in.distanceAlongTrackM(), 25.0) * clamp(in.speedMps() / 18.0);
+        return evaluate(in, false);
+    }
+
+    /** Rail-joint audio is emitted only when a real MTR path-node boundary is crossed. */
+    public static Intensities evaluate(Input in, boolean railNodeCrossed) {
+        double rail = railNodeCrossed ? 1.0 : 0.0;
         double compressor = clamp((in.mainReservoirPressureKpa()
                 - in.previousMainReservoirPressureKpa()) / 30.0);
         double exhaust = clamp((in.previousBrakeCylinderPressureKpa()
@@ -54,11 +55,6 @@ public final class SoundEventModel {
                     * clamp(Math.abs(in.lateralAccelerationMps2()) / 2.0)
                 : 0;
         return new Intensities(rail, compressor, exhaust, suspension, stop, flange);
-    }
-
-    private static double pulse(double distance, double spacing) {
-        double phase = distance % spacing;
-        return phase < 1.5 ? 1 : 0;
     }
 
     private static double clamp(double value) {
