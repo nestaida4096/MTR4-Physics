@@ -16,6 +16,7 @@ public final class AtoController {
     public static final class State {
         private int lastNotch;
         private long notchHoldMillis;
+        private boolean initialized;
 
         public int lastNotch() {
             return lastNotch;
@@ -75,12 +76,13 @@ public final class AtoController {
 
         // Safety braking takes effect immediately; notch dwell only damps P/N chatter.
         int selected = requested;
-        if (requested >= 0 && state.lastNotch >= 0 && requested != state.lastNotch
-                && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
+        if (state.initialized && requested >= 0 && state.lastNotch >= 0
+                && requested != state.lastNotch && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
             selected = state.lastNotch;
         }
         if (selected != state.lastNotch) {
             state.lastNotch = selected;
+            state.initialized = true;
             state.notchHoldMillis = 0;
         } else {
             state.notchHoldMillis = Math.min(MIN_NOTCH_HOLD_MILLIS,
