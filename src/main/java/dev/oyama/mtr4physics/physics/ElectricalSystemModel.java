@@ -113,6 +113,18 @@ public final class ElectricalSystemModel {
         return Math.pow(0.8, distanceBlocks / VOLTAGE_ATTENUATION_DISTANCE_BLOCKS);
     }
 
+    /** Overvoltage trips regeneration until the vehicle has come to a complete stop. */
+    public static boolean updateRegenerationLatch(boolean wasEnabled, boolean regenerationDemand,
+            double lineVoltageV, double cutoutVoltageV, double vehicleSpeedMps) {
+        if (!Double.isFinite(lineVoltageV) || !Double.isFinite(cutoutVoltageV)
+                || !Double.isFinite(vehicleSpeedMps) || cutoutVoltageV <= 0 || vehicleSpeedMps < 0) {
+            return false;
+        }
+        if (vehicleSpeedMps <= 0.05) return true;
+        if (!wasEnabled) return false;
+        return !(regenerationDemand && lineVoltageV > cutoutVoltageV);
+    }
+
     private ElectricalSystemModel() {
     }
 

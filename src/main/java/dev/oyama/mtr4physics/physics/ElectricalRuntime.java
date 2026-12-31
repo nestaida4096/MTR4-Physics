@@ -22,6 +22,7 @@ public final class ElectricalRuntime {
     private static final Map<String, String> VEHICLE_SECTIONS = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.Substation> VEHICLE_SUPPLIES = new ConcurrentHashMap<>();
     private static final Map<String, Long> LAST_SEEN = new ConcurrentHashMap<>();
+    private static final Map<String, Double> VEHICLE_SPEEDS = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> REGENERATION_LATCH = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.VehicleState> STATES = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.SectionState> SECTIONS = new ConcurrentHashMap<>();
@@ -40,12 +41,20 @@ public final class ElectricalRuntime {
             String compatibilityId, String fallbackCompatibilityId,
             double tractionKw, double regenerativeKw) {
         return update(vehicleId, sectionId, compatibilityId, fallbackCompatibilityId,
-                tractionKw, regenerativeKw, WorldPhysicsSettingsManager.getSubstations().get(sectionId));
+                tractionKw, regenerativeKw, WorldPhysicsSettingsManager.getSubstations().get(sectionId), 0);
     }
 
     public static ElectricalSystemModel.VehicleState update(String vehicleId, String sectionId,
             String compatibilityId, String fallbackCompatibilityId, double tractionKw,
             double regenerativeKw, ElectricalSystemModel.Substation suppliedSubstation) {
+        return update(vehicleId, sectionId, compatibilityId, fallbackCompatibilityId,
+                tractionKw, regenerativeKw, suppliedSubstation, 0);
+    }
+
+    public static ElectricalSystemModel.VehicleState update(String vehicleId, String sectionId,
+            String compatibilityId, String fallbackCompatibilityId, double tractionKw,
+            double regenerativeKw, ElectricalSystemModel.Substation suppliedSubstation,
+            double vehicleSpeedMps) {
         if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
         var substation = suppliedSubstation;
         if (substation == null) substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
@@ -89,6 +98,7 @@ public final class ElectricalRuntime {
             if (previous != null) previous.remove(vehicleId);
         }
         VEHICLE_SUPPLIES.put(vehicleId, substation);
+        VEHICLE_SPEEDS.put(vehicleId, Double.isFinite(vehicleSpeedMps) ? Math.max(0, vehicleSpeedMps) : 0);
         LAST_SEEN.put(vehicleId, System.currentTimeMillis());
         COMPATIBILITY_IDS.put(vehicleId, selectedCompatibilityId);
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
@@ -160,10 +170,14 @@ public final class ElectricalRuntime {
                 TELEMETRY.put(demand.vehicleId(), new ElectricalTelemetry(
                         vehicleSection.voltageV(), vehicleCurrent, evaluated.supplyCompatible()));
                 boolean wasEnabled = REGENERATION_LATCH.getOrDefault(demand.vehicleId(), true);
-                boolean regenEnabled = wasEnabled
-                        ? evaluated.regenerativeBrakingAvailable()
-                        : evaluated.tractionAvailable()
-                            && section.voltageV() < compatibility.regenerationCutoutVoltageV() * 0.97;
+                double vehicleSpeed = VEHICLE_SPEEDS.getOrDefault(demand.vehicleId(), 0.0);
+                boolean regenEnabled = ElectricalSystemModel.updateRegenerationLatch(
+                        wasEnabled, demand.regenerativePowerKw() > 0.001,
+                        vehicleSection.voltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed)
+                        && evaluated.regenerativeBrakingAvailable();
+                // A cut-out remains latched while moving. A stopped train resets the
+                // latch so regeneration can be used again on its next departure.
+                if (vehicleSpeed <= 0.05) regenEnabled = true;
                 REGENERATION_LATCH.put(demand.vehicleId(), regenEnabled);
                 STATES.put(demand.vehicleId(), new ElectricalSystemModel.VehicleState(
                         evaluated.supplyCompatible(), evaluated.sivAvailable(),
@@ -194,6 +208,7 @@ public final class ElectricalRuntime {
         COMPATIBILITY_IDS.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
         VEHICLE_SUPPLIES.remove(vehicleId);
+        VEHICLE_SPEEDS.remove(vehicleId);
         LAST_SEEN.remove(vehicleId);
         REGENERATION_LATCH.remove(vehicleId);
     }
@@ -241,6 +256,7 @@ public final class ElectricalRuntime {
         COMPATIBILITY_IDS.clear();
         VEHICLE_SECTIONS.clear();
         LAST_SEEN.clear();
+        VEHICLE_SPEEDS.clear();
         REGENERATION_LATCH.clear();
         SECTIONS.clear();
         TELEMETRY.clear();

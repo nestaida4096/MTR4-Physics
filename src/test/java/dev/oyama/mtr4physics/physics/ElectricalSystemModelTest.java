@@ -67,4 +67,13 @@ class ElectricalSystemModelTest {
         assertTrue(state.sivAvailable());
         assertFalse(state.regenerativeBrakingAvailable());
     }
+    @Test
+    void regenerativeOvervoltageCutoutRemainsLatchedUntilStopped() {
+        assertFalse(ElectricalSystemModel.updateRegenerationLatch(true, true, 2_100, 1_800, 12));
+        assertFalse(ElectricalSystemModel.updateRegenerationLatch(false, false, 1_500, 1_800, 8));
+        assertFalse(ElectricalSystemModel.updateRegenerationLatch(false, true, 1_500, 1_800, 0.1));
+        assertTrue(ElectricalSystemModel.updateRegenerationLatch(false, false, 1_500, 1_800, 0));
+        assertTrue(ElectricalSystemModel.updateRegenerationLatch(true, false, 2_100, 1_800, 12));
+    }
+
 }

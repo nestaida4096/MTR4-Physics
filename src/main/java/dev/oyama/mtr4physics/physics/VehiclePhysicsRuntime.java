@@ -2,8 +2,7 @@ package dev.oyama.mtr4physics.physics;
 
 import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.sound.SoundEventModel;
-import dev.oyama.mtr4physics.sound.PhysicalPcmSynthesizer;
-import dev.oyama.mtr4physics.sound.ClientPcmAudioEngine;
+import dev.oyama.mtr4physics.sound.MinecraftVehicleSoundEngine;
 import dev.oyama.mtr4physics.physics.LateralDynamics;
 
 import java.lang.reflect.Field;
@@ -337,7 +336,7 @@ public final class VehiclePhysicsRuntime {
                         .filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * tractionScaleForDemand).sum() : 0;
-                double regenerativeKw = powerLevel < 0 && powerLevel > -8
+                double regenerativeKw = powerLevel < 0 && powerLevel > -8 && speedAtStartMPerMs * 1000.0 > 0.05
                         ? configured.stream().filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
@@ -352,7 +351,8 @@ public final class VehiclePhysicsRuntime {
                         // traction; otherwise the first positive-notch tick always sees
                         // the default unavailable state and can remain inhibited.
                         ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                Long.toString(sidingId), tractionKw, regenerativeKw, supply);
+                                Long.toString(sidingId), tractionKw, regenerativeKw, supply,
+                                Math.max(0, speedAtStartMPerMs * 1000.0));
                         ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
                     }
@@ -386,7 +386,16 @@ public final class VehiclePhysicsRuntime {
                     }
                 }
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
-                    // The transition model below creates the short force gap before air pressure builds.
+                    // Remove regenerative demand from the shared section immediately
+                    // after cut-out so measured motor current also becomes zero.
+                    ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
+                    if (supply != null) {
+                        ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
+                                Long.toString(sidingId), tractionKw, 0, supply,
+                                Math.max(0, speedAtStartMPerMs * 1000.0));
+                        ElectricalRuntime.solvePending();
+                        electricalState = ElectricalRuntime.state(runtimeVehicleId);
+                    }
                     regenerativeKw = 0;
                 }
             }
@@ -530,16 +539,9 @@ public final class VehiclePhysicsRuntime {
                         ? electricalTelemetry.contactLineVoltageV() : 0;
                 double motorCurrent = electricalTelemetry != null && electricalTelemetry.electricalDataAvailable()
                         ? electricalTelemetry.motorCurrentA() : 0;
-                PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
-                        speedForAudio, 0.43, 25.0, brakePa, brakeRate,
-                        runtimeState.mainReservoirPressurePa - 101_325.0, compressorFlow,
-                        runtimeState.lateralState.displacementM(), runtimeState.lateralState.velocityMps(),
-                        lateralAcceleration, curveRadius, totalMass * 9.80665, 0.25,
-                        estimateTurnoutFactor(vehicle, railProgress),
-                        configured.stream().map(CarPhysicsConfig::acoustics).toList(),
-                        lineVoltage, motorCurrent);
-                ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
-                        coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
+                double[] soundPosition = trackPosition(vehicle, railProgress);
+                MinecraftVehicleSoundEngine.tick(runtimeVehicleId, runtimeState.sound,
+                        speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2]);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
@@ -818,6 +820,20 @@ public final class VehiclePhysicsRuntime {
             }
         }
         throw new NoSuchFieldException(type.getName() + "." + name);
+    }
+
+    private static double[] trackPosition(Object vehicle, double progress) {
+        try {
+            Object position = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
+            if (position == null) return new double[]{0, 0, 0};
+            return new double[]{
+                    ((Number) read(position, "x")).doubleValue(),
+                    ((Number) read(position, "y")).doubleValue(),
+                    ((Number) read(position, "z")).doubleValue()
+            };
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return new double[]{0, 0, 0};
+        }
     }
 
     private static double coordinate(Object target, String name) {
