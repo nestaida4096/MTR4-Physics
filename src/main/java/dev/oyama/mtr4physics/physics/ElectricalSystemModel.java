@@ -38,14 +38,23 @@ public final class ElectricalSystemModel {
             double internalResistanceOhms,
             double currentLimitA,
             double regenerativeAbsorptionKw, double maximumVoltageMultiplier,
-            String dimension, int blockX, int blockY, int blockZ
+            String dimension, int blockX, int blockY, int blockZ,
+            boolean internalSourceEnabled
     ) {
         public Substation(String sectionId, SupplyType supplyType, double nominalVoltageV,
                 double acFrequencyHz, double internalResistanceOhms, double currentLimitA,
                 double regenerativeAbsorptionKw, double maximumVoltageMultiplier) {
             this(sectionId, supplyType, nominalVoltageV, acFrequencyHz, internalResistanceOhms,
                     currentLimitA, regenerativeAbsorptionKw, maximumVoltageMultiplier,
-                    "minecraft:overworld", 0, 0, 0);
+                    "minecraft:overworld", 0, 0, 0, true);
+        }
+        public Substation(String sectionId, SupplyType supplyType, double nominalVoltageV,
+                double acFrequencyHz, double internalResistanceOhms, double currentLimitA,
+                double regenerativeAbsorptionKw, double maximumVoltageMultiplier,
+                String dimension, int blockX, int blockY, int blockZ) {
+            this(sectionId, supplyType, nominalVoltageV, acFrequencyHz, internalResistanceOhms,
+                    currentLimitA, regenerativeAbsorptionKw, maximumVoltageMultiplier,
+                    dimension, blockX, blockY, blockZ, true);
         }
         public Substation {
             if (sectionId == null || sectionId.isBlank()) {
