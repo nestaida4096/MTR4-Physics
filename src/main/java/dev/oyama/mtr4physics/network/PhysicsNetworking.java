@@ -17,6 +17,7 @@ import net.minecraft.util.Identifier;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** Server-authoritative request/update/snapshot channel for siding car settings. */
 public final class PhysicsNetworking {
