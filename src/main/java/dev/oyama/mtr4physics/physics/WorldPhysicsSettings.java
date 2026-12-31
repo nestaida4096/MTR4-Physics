@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /** Versioned per-world physics and traction-power settings. */
 public final class WorldPhysicsSettings {
-    public static final int CURRENT_SCHEMA_VERSION = 2;
+    public static final int CURRENT_SCHEMA_VERSION = 3;
     private int schemaVersion = CURRENT_SCHEMA_VERSION;
     private final Map<String, List<CarPhysicsConfig>> sidings = new LinkedHashMap<>();
     private final Map<String, ElectricalSystemModel.Substation> substations = new LinkedHashMap<>();
@@ -88,6 +88,13 @@ public final class WorldPhysicsSettings {
                 throw new IllegalStateException("Siding settings contain a null car");
         });
         substations.entrySet().removeIf(e -> e.getKey() == null || e.getValue() == null);
+        if (schemaVersion < 3) {
+            substations.replaceAll((id, value) -> new ElectricalSystemModel.Substation(
+                    value.sectionId(), value.supplyType(), value.nominalVoltageV(),
+                    value.acFrequencyHz(), value.internalResistanceOhms(), value.currentLimitA(),
+                    value.regenerativeAbsorptionKw(), value.maximumVoltageMultiplier(),
+                    value.dimension(), value.blockX(), value.blockY(), value.blockZ(), true));
+        }
         railSectionBindings.entrySet().removeIf(e -> e.getKey() == null || e.getKey().isBlank()
                 || e.getValue() == null || e.getValue().isBlank());
         vehicleCompatibility.entrySet().removeIf(e -> e.getKey() == null || e.getKey().isBlank()
