@@ -84,7 +84,7 @@ public final class VehiclePhysicsRuntime {
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
             ElectricalSystemModel.VehicleState electricalState = null;
             if (!clientside && !WorldPhysicsSettingsManager.getSubstations().isEmpty()) {
-                String sectionId = resolveElectricalSection(vehicleExtraData, railProgress, sidingId);
+                String sectionId = resolveElectricalSection(extra, railProgress, sidingId);
                 String compatibilityId = Long.toString(sidingId);
                 double tractionKw = powerLevel > 0 ? configured.stream()
                         .filter(CarPhysicsConfig::motorized)
