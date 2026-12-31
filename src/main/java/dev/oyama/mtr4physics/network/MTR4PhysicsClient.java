@@ -5,6 +5,9 @@ import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
 import dev.oyama.mtr4physics.physics.ClientPhysicsSettingsCache;
 import dev.oyama.mtr4physics.physics.ElectricalSystemModel;
 import dev.oyama.mtr4physics.sound.ClientPcmAudioEngine;
+import org.mtr.mapping.holder.MinecraftClient;
+import org.mtr.mapping.holder.Screen;
+import dev.oyama.mtr4physics.screen.ElectricalSettingsScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -30,6 +33,14 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
             ClientPhysicsSettingsCache.clearAll();
             client.execute(ClientPcmAudioEngine::stopAll);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SUBSTATION_OPEN, (client, handler, buf, responseSender) -> {
+            String dimension = buf.readString(128);
+            net.minecraft.util.math.BlockPos pos = buf.readBlockPos();
+            String sectionId = "substation_" + dimension.replace(':', '_').replace('/', '_')
+                    + "_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
+            client.execute(() -> MinecraftClient.getInstance().openScreen(
+                    new Screen(new ElectricalSettingsScreen(null, sectionId))));
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ADAPTER_STATUS_SYNC, (client, handler, buf, responseSender) -> {
             int count = Math.max(0, Math.min(128, buf.readVarInt()));
@@ -121,6 +132,23 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeString(railHexId, 128);
         buf.writeString(sectionId, 128);
         ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_UPDATE, buf);
+    }
+
+    public static void updateSubstation(ElectricalSystemModel.Substation substation) {
+        if (!ClientPlayNetworking.canSend(PhysicsNetworking.SUBSTATION_UPDATE)) {
+            MTR4Physics.LOGGER.warn("Server does not support substation configuration updates");
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeString(substation.sectionId(), 128);
+        buf.writeBoolean(substation.supplyType() == ElectricalSystemModel.SupplyType.AC);
+        buf.writeDouble(substation.nominalVoltageV());
+        buf.writeDouble(substation.acFrequencyHz());
+        buf.writeDouble(substation.internalResistanceOhms());
+        buf.writeDouble(substation.currentLimitA());
+        buf.writeDouble(substation.regenerativeAbsorptionKw());
+        buf.writeDouble(substation.maximumVoltageMultiplier());
+        ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);
     }
 
     public static void updateElectrical(long sidingId,
