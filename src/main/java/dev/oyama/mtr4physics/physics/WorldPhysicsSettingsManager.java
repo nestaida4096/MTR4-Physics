@@ -34,7 +34,17 @@ public final class WorldPhysicsSettingsManager {
     public static synchronized void removeSubstation(String id) throws IOException { requireWritable(); settings.removeSubstation(id); store.save(settings); }
     public static synchronized void bindRailSection(String railKey, String sectionId) throws IOException { requireWritable(); settings.bindRailSection(railKey, sectionId); store.save(settings); }
     public static synchronized void unbindRailSection(String railKey) throws IOException { requireWritable(); settings.unbindRailSection(railKey); store.save(settings); }
-    public static synchronized void setVehicleCompatibility(String vehicleId, ElectricalSystemModel.VehicleCompatibility value) throws IOException { requireWritable(); settings.setVehicleCompatibility(vehicleId, value); store.save(settings); }
+    public static synchronized void setVehicleCompatibility(String vehicleId, ElectricalSystemModel.VehicleCompatibility value) throws IOException {
+        requireWritable();
+        var previous = settings.vehicleCompatibility().get(vehicleId);
+        settings.setVehicleCompatibility(vehicleId, value);
+        try { store.save(settings); }
+        catch (IOException exception) {
+            if (previous == null) settings.removeVehicleCompatibility(vehicleId);
+            else settings.setVehicleCompatibility(vehicleId, previous);
+            throw exception;
+        }
+    }
 
     /** Immutable snapshot used to prime client-side prediction when a player joins. */
     public static synchronized Map<String, List<CarPhysicsConfig>> getAllCars() {

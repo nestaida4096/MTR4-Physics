@@ -67,6 +67,10 @@ public final class WorldPhysicsSettings {
         railSectionBindings.remove(Objects.requireNonNull(railSectionKey));
     }
 
+    public void removeVehicleCompatibility(String vehicleId) {
+        vehicleCompatibility.remove(Objects.requireNonNull(vehicleId));
+    }
+
     public void setVehicleCompatibility(String vehicleId,
             ElectricalSystemModel.VehicleCompatibility compatibility) {
         if (vehicleId == null || vehicleId.isBlank())

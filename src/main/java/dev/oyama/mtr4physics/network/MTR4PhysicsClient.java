@@ -151,6 +151,25 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);
     }
 
+    public static void updateVehicleCompatibility(String vehicleId,
+            ElectricalSystemModel.VehicleCompatibility compatibility) {
+        if (!ClientPlayNetworking.canSend(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE)) {
+            MTR4Physics.LOGGER.warn("Server does not support vehicle compatibility updates");
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeString(vehicleId, 128);
+        buf.writeBoolean(compatibility.supplyType() == ElectricalSystemModel.SupplyType.AC);
+        buf.writeDouble(compatibility.minimumVoltageV());
+        buf.writeDouble(compatibility.maximumVoltageV());
+        buf.writeDouble(compatibility.minimumAcFrequencyHz());
+        buf.writeDouble(compatibility.maximumAcFrequencyHz());
+        buf.writeDouble(compatibility.sivMinimumVoltageV());
+        buf.writeDouble(compatibility.tractionMinimumVoltageV());
+        buf.writeDouble(compatibility.regenerationCutoutVoltageV());
+        ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE, buf);
+    }
+
     public static void updateElectrical(long sidingId,
             ElectricalSystemModel.Substation substation,
             ElectricalSystemModel.VehicleCompatibility compatibility) {

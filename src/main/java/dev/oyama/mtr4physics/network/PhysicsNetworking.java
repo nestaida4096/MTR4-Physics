@@ -31,6 +31,7 @@ public final class PhysicsNetworking {
     public static final Identifier ADAPTER_STATUS_SYNC = new Identifier(MTR4Physics.MOD_ID, "adapter_status_sync");
     public static final Identifier SUBSTATION_OPEN = new Identifier(MTR4Physics.MOD_ID, "substation_open");
     public static final Identifier SUBSTATION_UPDATE = new Identifier(MTR4Physics.MOD_ID, "substation_update");
+    public static final Identifier VEHICLE_COMPATIBILITY_UPDATE = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_update");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
 
@@ -95,6 +96,30 @@ public final class PhysicsNetworking {
                     MTR4Physics.LOGGER.info("Updated rail electrical binding {} -> {}", railKey, sectionId);
                 } catch (IOException | RuntimeException exception) {
                     MTR4Physics.LOGGER.error("Could not update rail electrical binding " + railHexId, exception);
+                }
+            });
+        });
+        ServerPlayNetworking.registerGlobalReceiver(VEHICLE_COMPATIBILITY_UPDATE, (server, player, handler, buf, responseSender) -> {
+            String vehicleId = buf.readString(128);
+            boolean ac = buf.readBoolean();
+            double minVoltage = buf.readDouble();
+            double maxVoltage = buf.readDouble();
+            double minFrequency = buf.readDouble();
+            double maxFrequency = buf.readDouble();
+            double sivMinimum = buf.readDouble();
+            double tractionMinimum = buf.readDouble();
+            double regenCutout = buf.readDouble();
+            server.execute(() -> {
+                if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
+                try {
+                    var type = ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC;
+                    var compatibility = new ElectricalSystemModel.VehicleCompatibility(type,
+                            minVoltage, maxVoltage, ac ? minFrequency : 0, ac ? maxFrequency : 0,
+                            sivMinimum, tractionMinimum, regenCutout);
+                    WorldPhysicsSettingsManager.setVehicleCompatibility(vehicleId, compatibility);
+                    MTR4Physics.LOGGER.info("Saved vehicle electrical compatibility profile {}", vehicleId);
+                } catch (IOException | RuntimeException exception) {
+                    MTR4Physics.LOGGER.error("Could not save vehicle compatibility profile " + vehicleId, exception);
                 }
             });
         });

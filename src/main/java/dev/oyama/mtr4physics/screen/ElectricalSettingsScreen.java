@@ -60,6 +60,10 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                 MinecraftClient.getInstance().openScreen(new Screen(new ExternalAdapterStatusScreen(previous)))) {{
             setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("External adapters").data));
         }}));
+        addChild(new ClickableWidget(new ButtonWidgetExtension(left, 7, 190, 20, ignored ->
+                MinecraftClient.getInstance().openScreen(new Screen(new VehicleCompatibilityScreen(previous)))) {{
+            setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Per-vehicle profiles").data));
+        }}));
         addChild(new ClickableWidget(new ButtonWidgetExtension(left + 205, 30, 190, 20, ignored ->
                 MinecraftClient.getInstance().openScreen(new Screen(new RailSectionMappingScreen(previous)))) {{
             setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Manage rail section mappings").data));
