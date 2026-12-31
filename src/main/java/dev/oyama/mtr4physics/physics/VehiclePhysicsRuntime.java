@@ -34,7 +34,13 @@ public final class VehiclePhysicsRuntime {
      */
     public static boolean hasTractionSupply(Object vehicle) {
         try {
-            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) return true;
+            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            if (clientside) {
+                String clientVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+                VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
+                return snapshot != null && snapshot.tractionAvailable()
+                        && snapshot.electricalDataAvailable() && snapshot.contactLineVoltageV() > 1.0;
+            }
             Object extra = read(vehicle, "vehicleExtraData");
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
             if (powerLevel <= 0) return true;
@@ -77,9 +83,25 @@ public final class VehiclePhysicsRuntime {
     public static void enforceMovementSafety(Object vehicle, double speedAtStartMPerMs,
                                              double railProgressAtStart) {
         try {
-            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) return;
+            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
             Object extra = read(vehicle, "vehicleExtraData");
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
+            if (clientside) {
+                if (powerLevel <= 0) return;
+                String clientVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+                VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
+                boolean serverAllowsTraction = snapshot != null && snapshot.tractionAvailable()
+                        && snapshot.electricalDataAvailable() && snapshot.contactLineVoltageV() > 1.0
+                        && System.currentTimeMillis() - snapshot.sampleTimeMillis() <= 1500;
+                if (!serverAllowsTraction) {
+                    // MTR's client replica otherwise keeps integrating its stale local speed.
+                    // Until a fresh authoritative powered snapshot arrives, hold the replica
+                    // stationary and wait for the server's next vehicle-state synchronization.
+                    write(vehicle, "speed", 0.0);
+                    write(vehicle, "railProgress", railProgressAtStart);
+                }
+                return;
+            }
             if (powerLevel <= 0) return;
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
             String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
