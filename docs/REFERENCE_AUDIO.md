@@ -1,123 +1,51 @@
-# Reference audio acquisition and curation
+# Manual sound asset workflow
 
-This directory describes real-recording sources for the MTR4-Physics sound channels.
-Raw recordings are **not committed to Git**. Download them locally for analysis;
-only derived, properly licensed game assets may later be packaged.
+## 方針
 
-## Priority A: tram curve recordings
+このリポジトリでは、外部サイトから音声素材を自動ダウンロードしません。
+音声素材は利用者が録音・編集・権利確認したうえで、音種別のOGGファイルを
+手動で配置し、Gitへコミット・プッシュします。
 
-**Railway tram curving noise datasets** — University of Birmingham, recorded at
-Birmingham New Street around a CAF Urbos 3 tram. The publication describes 110
-raw WAV files (about 196 MB total) and matching CSV features for impact, rolling,
-flanging and squeal noise. The CSV includes speed, direction, crowd level and
-weather. This makes it the strongest candidate for FLANGE and ROLLING calibration.
+`src/main/resources/assets/mtr4physics/sounds/manual/` に音種別ごとの空の
+`.ogg` プレースホルダーを配置しています。これらは差し替え位置を示す空ファイルであり、
+再生可能なOGGデータではありません。使用前に有効なOGG Vorbisファイルで置き換えてください。
 
-- Audio record: https://zenodo.org/doi/10.5281/zenodo.10975444
-- Processed data and code record: https://zenodo.org/records/10975445
-- Dataset paper: https://www.nature.com/articles/s41597-025-04660-2
-- Research group record: https://research.birmingham.ac.uk/en/datasets/railway-tram-curving-noise-datasets/
+## 音種別
 
-**Rights gate:** the processed-data record page is discoverable, but the raw-audio
-record's exact license must be read from its record metadata before redistribution.
-The downloader refuses unknown or non-allowlisted licenses. Do not infer that the
-CSV/code license also applies to the WAV recordings. If metadata reports an
-unrecognized license, stop and review the record's file-level rights manually.
+| 接頭辞 | 用途 |
+|---|---|
+| `rolling` | 車輪・レールの連続走行音 |
+| `rail_joint` | レール継目・軌道不整の衝撃音 |
+| `flange` | 曲線でのフランジ接触・きしり音 |
+| `compressor` | 空気圧縮機の作動音 |
+| `brake_air` | ブレーキ系の空気流・排気音 |
+| `brake_exhaust` | 制動緩解時などの排気音 |
+| `suspension` | 台車・車体の振動に伴う音 |
+| `stop_impact` | 停止時の機械的衝撃音 |
 
-Download (Python 3, standard library only):
+各カテゴリに複数の候補ファイルを用意しています。番号はバリエーション識別用です。
+再生条件や音源選択は、今後の音声再生実装で定義します。
 
-```powershell
-python tools/download_reference_audio.py
-```
+## 手動導入手順
 
-Files are written to `reference-audio/zenodo-tram-curve-noise/` and ignored by Git.
+1. 対象の空ファイルを、有効なOGG Vorbis音声で置き換えます。
+2. ファイル名は原則維持します。追加する場合は同じ接頭辞で番号を増やします。
+3. 元音源、録音者、取得元URL、ライセンス、加工内容を `docs/SOUND_ASSET_CREDITS.md` に記録します。
+4. ローカルで再生確認し、Git差分で対象ファイルだけが変更されていることを確認します。
+5. `main` にコミット・プッシュします。
 
-## Priority B: Infrabel train sounds
+## 権利・品質管理
 
-Infrabel publishes lineside recordings of passenger and freight trains, arrivals
-and departures, several speed groups (90/120/160 km/h), seasonal recordings,
-horns, braking, acceleration and wheel squeal. Sampling rates vary; some files
-are level-normalized and some use A-weighting, so check metadata before comparing
-amplitudes or treating them as raw source recordings.
+- 自分で録音した音声、または再配布・改変が明示的に許可された音声のみを使用します。
+- CC BY等の場合は、作者、作品名、出典URL、ライセンス、変更内容を記録します。
+- CC BY-NCなど、商用利用を許可しない素材は採用しません。
+- 録音には環境音や人声などが混在し得ます。鉄道由来と確認できた部分だけを採用するか、
+  環境音として別途扱います。
+- WAV等の原素材や大容量研究録音を自動取得・同梱しません。
+- 空のプレースホルダーは無音OGGではなく、デコード可能な音声ファイルでもありません。
 
-- Sound library: https://opendata.infrabel.be/pages/treingeluiden/
-- License: https://infrabel.opendatasoft.com/pages/license/
+## 現在の実装状態
 
-Infrabel states that its published open data uses CC0 and permits copying,
-modification, distribution and commercial reuse. Keep source attribution in the
-asset manifest as a provenance record. Download files from the official library
-and record the exact original filename and dataset page in the manifest.
-
-## Priority C: individual recordings
-
-These are candidate sources, not automatically approved assets. Re-check the
-license shown on the actual sound page at the time of acquisition and retain
-creator/title/license attribution.
-
-| Recording | Potential use | Rights noted on source page |
-|---|---|---|
-| Train Air Brake 02.wav — https://freesound.org/people/totalcult/sounds/388565/ | Brake release | CC0 |
-| Train30.wav — https://freesound.org/people/LG/sounds/26841/ | In-car wheel/curve ambience | CC license; verify exact terms |
-| Train29.wav — https://freesound.org/people/LG/sounds/26840/ | In-car wheel/curve ambience | Verify exact terms |
-| Train31.wav — https://freesound.org/people/LG/sounds/26842/ | In-car wheel/curve ambience | Verify exact terms |
-| Air compressor pumping up pressure — https://freesound.org/people/The-Sacha-Rush/sounds/455305/ | Compressor reference | CC0 |
-
-Do not place a Freesound recording in the distributable mod JAR unless the sound
-page's license permits redistribution and adaptation in this form. CC BY requires
-creator attribution, source link and license notice. CC BY-NC is unsuitable for
-a project that may be commercially distributed.
-
-## Channel assignment and processing policy
-
-| MTR4-Physics channel | First source to evaluate | Extraction strategy |
-|---|---|---|
-| ROLLING | Infrabel pass-bys; tram dataset | Extract steady passages; preserve speed metadata |
-| RAIL_JOINT | Tram impact category; track-joint recordings | Extract short impacts; avoid unrelated wheel squeal |
-| FLANGE | Tram flanging/squeal category; curve recordings | Separate low-mid rubbing from high-frequency squeal |
-| BRAKE_AIR | Infrabel braking; Train Air Brake 02 | Segment valve opening/release; apply runtime flow gain |
-| COMPRESSOR | Infrabel if compressor is isolated; CC0 compressor reference | Use only as provisional reference until rail compressor data exists |
-| SUSPENSION | In-car/underframe recordings; tram dataset | Treat as mixed vibration ambience unless isolated bogie recording exists |
-
-## Required analysis before packaging
-
-For every acquired file, record source URL, creator, license identifier, sample
-rate, bit depth, channel count, duration, peak, RMS and checksum. Then identify
-clean regions and annotate operating context. Do not assume a whole train pass-by
-is a pure channel: it often contains wheel/rail, traction, wind, brakes and
-environment simultaneously.
-
-The first integration should use real recordings as source layers, with runtime
-control of gain, playback rate and event timing. Retain physically-derived
-state calculations for choosing and modulating recordings; do not claim that a
-mixed field recording is an isolated physical source.
-
-
-## Local WAV analysis
-
-After downloading and extracting the raw tram recordings, run:
-
-```powershell
-python tools/analyze_reference_audio.py
-```
-
-The analyzer writes `reference-audio/wav-analysis.json` and reports:
-
-- PCM peak, RMS and crest factor (dBFS)
-- zero-crossing rate
-- dominant FFT bin and spectral centroid
-- relative energy share in 20–80 Hz, 80–250 Hz, 250 Hz–1 kHz,
-  1–4 kHz and 4–12 kHz bands
-
-It uses a Hann-windowed 4096-point radix-2 FFT on up to 12 evenly distributed
-windows per recording. It has no third-party Python dependency. Run its unit
-tests with:
-
-```powershell
-python -m unittest discover -s tools -p "test_*.py" -v
-```
-
-**Interpretation limit:** the measurements are relative digital features, not
-calibrated sound-pressure levels. The field recordings contain multiple sources;
-a high-frequency share is not proof that a sample is pure flange squeal, and
-low-frequency energy is not proof that it is suspension. Match these features
-with the processed dataset's labels and speed/context fields before assigning
-recordings to a runtime sound channel.
+物理音響モデルはイベント強度・物理状態の算出とPCM試験生成を含みます。
+このOGG置き場は素材管理の準備であり、OGG読み込み・再生への接続は別工程です。
+プレースホルダーを有効なOGGへ置き換えただけでは、ゲーム内再生は開始しません。
