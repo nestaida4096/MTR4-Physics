@@ -77,7 +77,7 @@ public final class VehiclePhysicsRuntime {
             // Electrical section membership is an explicit persisted mapping. No
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
             ElectricalSystemModel.VehicleState electricalState = null;
-            if (!clientside) {
+            if (!clientside && !WorldPhysicsSettingsManager.getSubstations().isEmpty()) {
                 String railSectionKey = "siding:" + sidingId;
                 String sectionId = WorldPhysicsSettingsManager.getRailSectionBindings().get(railSectionKey);
                 String compatibilityId = Long.toString(sidingId);
