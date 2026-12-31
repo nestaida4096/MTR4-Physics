@@ -44,11 +44,12 @@ public final class VehiclePhysicsRuntime {
                     : WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
             if (configured.isEmpty()) return;
 
-            boolean manual = false;
+            boolean manual = clientside
+                    ? Boolean.TRUE.equals(invoke(extra, "getIsCurrentlyManual"))
+                    : Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
             double targetSpeedMps = -1;
             double stoppingDistanceM = Double.POSITIVE_INFINITY;
             if (!clientside) {
-                manual = Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
                 targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
                 double stoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
                 stoppingDistanceM = stoppingPoint - railProgress;
