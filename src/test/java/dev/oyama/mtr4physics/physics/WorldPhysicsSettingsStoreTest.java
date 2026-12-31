@@ -73,7 +73,7 @@ class WorldPhysicsSettingsStoreTest {
     void missingSettingsFileUsesEmptyDefaults() throws IOException {
         WorldPhysicsSettingsStore store = new WorldPhysicsSettingsStore(temporaryDirectory);
         WorldPhysicsSettings loaded = store.load();
-        assertEquals(1, loaded.schemaVersion());
+        assertEquals(WorldPhysicsSettings.CURRENT_SCHEMA_VERSION, loaded.schemaVersion());
         assertTrue(loaded.sidings().isEmpty());
     }
 
