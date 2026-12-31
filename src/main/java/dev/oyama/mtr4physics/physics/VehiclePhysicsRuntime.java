@@ -454,10 +454,14 @@ public final class VehiclePhysicsRuntime {
             // Both logical sides execute the same physics equations. The server
             // remains authoritative; the client uses the latest server electrical
             // snapshot for prediction and is corrected by MTR state synchronization.
+            // MTR has already advanced railProgress using its pre-physics speed
+            // earlier in simulateMoving(). Replace that provisional displacement on
+            // both logical sides with the same integrated speed used above. Keeping
+            // the native displacement on the server while overwriting only speed
+            // creates a one-tick lag; rolling it back in a second safety pass can
+            // produce visible forward/backward oscillation.
             write(vehicle, "speed", candidateMPerMs);
-            if (clientside) {
-                write(vehicle, "railProgress", railProgressAtStart + candidateMPerMs * elapsedMillis);
-            }
+            write(vehicle, "railProgress", railProgressAtStart + candidateMPerMs * elapsedMillis);
             if (!clientside) {
                 ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
                 ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
