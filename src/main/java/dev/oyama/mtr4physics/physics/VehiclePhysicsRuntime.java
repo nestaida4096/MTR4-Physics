@@ -237,7 +237,7 @@ public final class VehiclePhysicsRuntime {
                         String railKey = "rail:" + hexId;
                         String explicit = bindings.get(railKey);
                         if (explicit != null && !explicit.isBlank()) return explicit;
-                        return WorldPhysicsSettingsManager.getOrBindRailSection(railKey, sidingDefault);
+                        return sidingDefault;
                     }
                 }
             }
