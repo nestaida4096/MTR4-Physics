@@ -29,92 +29,120 @@ public final class VehiclePhysicsRuntime {
 
     public static void apply(Object vehicle, double speedAtStartMPerMs, long elapsedMillis) {
         try {
-            if (elapsedMillis <= 0) {
-                return;
-            }
+            if (elapsedMillis <= 0) return;
             Object extra = read(vehicle, "vehicleExtraData");
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
             double mtrAcceleration = ((Number) invoke(extra, "getAcceleration")).doubleValue();
             double speedAfterMtr = ((Number) read(vehicle, "speed")).doubleValue();
             double railProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
-
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
-            // Both sides run the same deterministic model. The client uses the server-synchronized snapshot;
-            // MTR continues to replicate authoritative vehicle state and correct prediction drift.
+            RuntimeState runtimeState = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
+
             List<CarPhysicsConfig> configured = clientside
                     ? ClientPhysicsSettingsCache.get(sidingId)
                     : WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
-            if (configured.isEmpty()) {
-                return;
+            if (configured.isEmpty()) return;
+
+            boolean manual = false;
+            double targetSpeedMps = -1;
+            double stoppingDistanceM = Double.POSITIVE_INFINITY;
+            if (!clientside) {
+                manual = Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
+                targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
+                double stoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
+                stoppingDistanceM = stoppingPoint - railProgress;
+
+                // MTR's native -8 EB remains authoritative. Normal ATO is replaced
+                // with a multi-notch controller; manual driving is never modified.
+                if (!manual && powerLevel > -8) {
+                    double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
+                    double maxDeceleration = Math.max(0,
+                            ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
+                    boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0;
+                    powerLevel = AtoController.selectNotch(runtimeState.atoState,
+                            Math.max(0, speedAtStartMPerMs * 1000.0),
+                            targetSpeedMps, stoppingDistanceM,
+                            maxAcceleration, maxDeceleration, delayed, elapsedMillis);
+                    invoke(extra, "setPowerLevel", int.class, powerLevel);
+                }
+            } else {
+                targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
             }
 
-            double brakeScale = powerLevel < 0 ? Math.min(1.0, Math.abs(powerLevel) / 7.0) : 0;
+            double tractionScale = powerLevel > 0 ? Math.min(1.0, powerLevel / 5.0) : 0.0;
+            double brakeScale = powerLevel < 0 ? Math.min(1.0, Math.abs(powerLevel) / 7.0) : 0.0;
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
                 boolean tractionEnabled = powerLevel > 0 && car.motorized();
-                double brakePressure = brakeScale * car.brakeCylinderPressureKpa();
                 effective.add(new CarPhysicsConfig(
                         tractionEnabled, car.motorType(), car.massKg(),
-                        tractionEnabled ? car.motorPowerKwPerMotor() : 0,
+                        tractionEnabled ? car.motorPowerKwPerMotor() * tractionScale : 0,
                         tractionEnabled ? car.motorsPerBogie() : 0,
-                        car.bogieCount(), brakePressure, car.acoustics()
-                ));
+                        car.bogieCount(), brakeScale * car.brakeCylinderPressureKpa(),
+                        car.acoustics()));
             }
 
             double speedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
-            double accelerationTargetMps2 = powerLevel > 0 ? Math.max(0, mtrAcceleration * 1_000_000.0) : 0;
-            double acceleration = TrainPhysics.accelerationWithBrakingMps2(
-                    effective, speedMps, accelerationTargetMps2,
-                    BrakeModel.Calibration.provisionalDefault()
-            );
+            double accelerationLimit = powerLevel > 0
+                    ? Math.max(0, mtrAcceleration * 1_000_000.0 * tractionScale) : 0;
+            double grade = estimateGradeSlope(vehicle, railProgress, 4.0);
+            double acceleration = TrainPhysics.accelerationWithGradeAndNotches(
+                    effective, speedMps, 1.0, 1.0, grade, accelerationLimit,
+                    BrakeModel.Calibration.provisionalDefault());
 
-            // MTR's post-simulation speed is a hard upper bound. Signal, block,
-            // route and siding speed controls therefore always retain priority.
-            double candidateMps = Math.max(0, speedMps + acceleration * elapsedMillis / 1000.0);
+            double dt = elapsedMillis / 1000.0;
+            double candidateMps = Math.max(0, speedMps + acceleration * dt);
+
+            // Keep route/signal limits and MTR's stop envelope as hard constraints.
+            // Manual neutral is allowed to coast downhill up to the manual speed limit.
+            double speedCapMps;
+            if (manual) {
+                speedCapMps = ((Number) invoke(extra, "getMaxManualSpeed")).doubleValue() * 1000.0;
+            } else if (targetSpeedMps >= 0) {
+                speedCapMps = targetSpeedMps;
+            } else {
+                speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
+            }
+            candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
             double candidateMPerMs = candidateMps / 1000.0;
-            // Keep MTR native block/route/signal caps as a hard ceiling on both sides.
-            // MTR network state remains authoritative; this local calculation predicts between snapshots.
-            write(vehicle, "speed", Math.min(speedAfterMtr, candidateMPerMs));
+            write(vehicle, "speed", candidateMPerMs);
 
-            updateGeneratedSound(vehicle, speedMps, speedAfterMtr * 1000.0, railProgress, effective);
+            updateGeneratedSound(vehicle, speedMps, candidateMps, railProgress, effective);
             if (clientside) {
-                RuntimeState audioState = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
-                double dt = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
-                double brakeRate = (brakePa - audioState.audioBrakePressurePa) / dt;
-                // MTR exposes no main-reservoir telemetry, so use a reduced-order
-                // pneumatic reservoir driven by brake demand for compressor ambience.
-                double brakeApplication = Math.max(0, brakePa - audioState.audioBrakePressurePa);
-                audioState.mainReservoirPressurePa = Math.max(500_000,
-                        audioState.mainReservoirPressurePa - brakeApplication * 0.35);
-                if (audioState.mainReservoirPressurePa <= 720_000) audioState.compressorRunning = true;
-                if (audioState.mainReservoirPressurePa >= 850_000) audioState.compressorRunning = false;
-                double reservoirDeficit = Math.max(0, (850_000.0-audioState.mainReservoirPressurePa)/130_000.0);
-                double compressorFlow = audioState.compressorRunning ? 0.0018+0.0022*Math.min(1,reservoirDeficit) : 0.0;
+                double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
+                double brakeRate = (brakePa - runtimeState.audioBrakePressurePa) / dtAudio;
+                double brakeApplication = Math.max(0, brakePa - runtimeState.audioBrakePressurePa);
+                runtimeState.mainReservoirPressurePa = Math.max(500_000,
+                        runtimeState.mainReservoirPressurePa - brakeApplication * 0.35);
+                if (runtimeState.mainReservoirPressurePa <= 720_000) runtimeState.compressorRunning = true;
+                if (runtimeState.mainReservoirPressurePa >= 850_000) runtimeState.compressorRunning = false;
+                double reservoirDeficit = Math.max(0, (850_000.0-runtimeState.mainReservoirPressurePa)/130_000.0);
+                double compressorFlow = runtimeState.compressorRunning ? 0.0018+0.0022*Math.min(1,reservoirDeficit) : 0.0;
                 if (compressorFlow > 0) {
-                    double pressureRise = (287.05 * 293.15 / 0.25) * 1.20 * compressorFlow * dt;
-                    audioState.mainReservoirPressurePa = Math.min(850_000,
-                            audioState.mainReservoirPressurePa + pressureRise);
+                    double pressureRise = (287.05 * 293.15 / 0.25) * 1.20 * compressorFlow * dtAudio;
+                    runtimeState.mainReservoirPressurePa = Math.min(850_000,
+                            runtimeState.mainReservoirPressurePa + pressureRise);
                 }
-                audioState.audioBrakePressurePa = brakePa;
+                runtimeState.audioBrakePressurePa = brakePa;
 
                 double curveRadius = estimateCurveRadius(vehicle, railProgress);
-                double speedForAudio = Math.max(0, speedAfterMtr * 1000.0);
+                double speedForAudio = Math.max(0, candidateMps);
                 double curveAcceleration = LateralDynamics.curveAccelerationMps2(speedForAudio, curveRadius, 0);
                 double stiffness = totalMass * 40.0;
                 double damping = totalMass * 3.5;
-                audioState.lateralState = LateralDynamics.advance(audioState.lateralState,
-                        totalMass, stiffness, damping, curveAcceleration, dt);
+                runtimeState.lateralState = LateralDynamics.advance(runtimeState.lateralState,
+                        totalMass, stiffness, damping, curveAcceleration, dtAudio);
                 double lateralAcceleration = curveAcceleration
-                        - stiffness / totalMass * audioState.lateralState.displacementM()
-                        - damping / totalMass * audioState.lateralState.velocityMps();
+                        - stiffness / totalMass * runtimeState.lateralState.displacementM()
+                        - damping / totalMass * runtimeState.lateralState.velocityMps();
 
                 PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
                         speedForAudio, 0.43, 25.0, brakePa, brakeRate,
-                        audioState.mainReservoirPressurePa - 101_325.0, compressorFlow,
-                        audioState.lateralState.displacementM(), audioState.lateralState.velocityMps(),
+                        runtimeState.mainReservoirPressurePa - 101_325.0, compressorFlow,
+                        runtimeState.lateralState.displacementM(), runtimeState.lateralState.velocityMps(),
                         lateralAcceleration, curveRadius, totalMass * 9.80665, 0.25,
                         estimateTurnoutFactor(vehicle, railProgress),
                         configured.stream().map(CarPhysicsConfig::acoustics).toList());
@@ -147,6 +175,25 @@ public final class VehiclePhysicsRuntime {
         state.previousBrakePressureKpa = brakePressure;
     }
 
+    private static double estimateGradeSlope(Object vehicle, double progress, double sampleDistance) {
+        try {
+            Method getPosition = findMethod(vehicle.getClass(), "getPosition", 2);
+            Object before = getPosition.invoke(vehicle, progress - sampleDistance, null);
+            Object after = getPosition.invoke(vehicle, progress + sampleDistance, null);
+            if (before == null || after == null) return 0;
+            double beforeY = ((Number) read(before, "y")).doubleValue();
+            double afterY = ((Number) read(after, "y")).doubleValue();
+            double beforeX = ((Number) read(before, "x")).doubleValue();
+            double afterX = ((Number) read(after, "x")).doubleValue();
+            double beforeZ = ((Number) read(before, "z")).doubleValue();
+            double afterZ = ((Number) read(after, "z")).doubleValue();
+            double horizontalDistance = Math.hypot(afterX - beforeX, afterZ - beforeZ);
+            if (horizontalDistance < 0.1) return 0;
+            return Math.max(-0.25, Math.min(0.25, (afterY - beforeY) / horizontalDistance));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 0;
+        }
+    }
 
     private static double estimateCurveRadius(Object vehicle, double progress) {
         try {
@@ -179,12 +226,6 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
-    /**
-     * Estimates a turnout-like rail transition from MTR's selected route geometry.
-     * A nearly constant curve has little curvature gradient; a rapid curvature
-     * transition around a switch/frog produces a stronger multi-impact event.
-     * Returns zero when route geometry cannot be sampled, rather than inventing it.
-     */
     private static double estimateTurnoutFactor(Object vehicle, double progress) {
         try {
             Method getPosition = findMethod(vehicle.getClass(), "getPosition", 2);
@@ -233,15 +274,6 @@ public final class VehiclePhysicsRuntime {
         throw new NoSuchMethodException(type.getName() + "." + name);
     }
 
-    private static double coordinate(Object target, String name) {
-        try {
-            Object value = read(target, name);
-            return value instanceof Number number ? number.doubleValue() : 0;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return 0;
-        }
-    }
-
     private static Object read(Object target, String name) throws ReflectiveOperationException {
         return findField(target.getClass(), name).get(target);
     }
@@ -251,8 +283,24 @@ public final class VehiclePhysicsRuntime {
     }
 
     private static Object invoke(Object target, String name) throws ReflectiveOperationException {
-        Method method = target.getClass().getMethod(name);
+        Method method = findMethod(target.getClass(), name, 0);
         return method.invoke(target);
+    }
+
+    private static Object invoke(Object target, String name, Class<?> parameterType, Object value)
+            throws ReflectiveOperationException {
+        Method method = target.getClass().getMethod(name, parameterType);
+        method.setAccessible(true);
+        return method.invoke(target, value);
+    }
+
+    private static double optionalNumber(Object target, String field, double fallback) {
+        try {
+            Object value = read(target, field);
+            return value instanceof Number number ? number.doubleValue() : fallback;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return fallback;
+        }
     }
 
     private static Field findField(Class<?> type, String name) throws NoSuchFieldException {
@@ -273,7 +321,17 @@ public final class VehiclePhysicsRuntime {
         throw new NoSuchFieldException(type.getName() + "." + name);
     }
 
+    private static double coordinate(Object target, String name) {
+        try {
+            Object value = read(target, name);
+            return value instanceof Number number ? number.doubleValue() : 0;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 0;
+        }
+    }
+
     private static final class RuntimeState {
+        private final AtoController.State atoState = new AtoController.State();
         private double previousSpeedMps;
         private double previousBrakePressureKpa;
         private double audioBrakePressurePa;
