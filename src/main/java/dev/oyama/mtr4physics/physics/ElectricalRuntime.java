@@ -19,6 +19,7 @@ public final class ElectricalRuntime {
     private static final Map<String, Map<String, ElectricalSystemModel.VehicleDemand>> LIVE = new ConcurrentHashMap<>();
     private static final Map<String, String> COMPATIBILITY_IDS = new ConcurrentHashMap<>();
     private static final Map<String, String> VEHICLE_SECTIONS = new ConcurrentHashMap<>();
+    private static final Map<String, ElectricalSystemModel.Substation> VEHICLE_SUPPLIES = new ConcurrentHashMap<>();
     private static final Map<String, Long> LAST_SEEN = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> REGENERATION_LATCH = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.VehicleState> STATES = new ConcurrentHashMap<>();
@@ -66,6 +67,7 @@ public final class ElectricalRuntime {
             Map<String, ElectricalSystemModel.VehicleDemand> previous = LIVE.get(previousSection);
             if (previous != null) previous.remove(vehicleId);
         }
+        VEHICLE_SUPPLIES.put(vehicleId, substation);
         LAST_SEEN.put(vehicleId, System.currentTimeMillis());
         COMPATIBILITY_IDS.put(vehicleId, selectedCompatibilityId);
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
@@ -105,7 +107,13 @@ public final class ElectricalRuntime {
                     STATES.put(demand.vehicleId(), unavailable());
                     continue;
                 }
-                var evaluated = ElectricalSystemModel.evaluate(substation, section, compatibility);
+                var vehicleSupply = VEHICLE_SUPPLIES.getOrDefault(demand.vehicleId(), substation);
+                double attenuation = vehicleSupply.nominalVoltageV() / Math.max(1.0, substation.nominalVoltageV());
+                var vehicleSection = new ElectricalSystemModel.SectionState(section.sectionId(),
+                        section.voltageV() * attenuation, section.netCurrentA(),
+                        section.tractionPowerKw(), section.regenerativePowerKw(),
+                        section.currentLimited(), section.voltageLimited());
+                var evaluated = ElectricalSystemModel.evaluate(vehicleSupply, vehicleSection, compatibility);
                 double netVehicleKw = demand.tractionPowerKw() - demand.regenerativePowerKw();
                 double vehicleCurrent = section.voltageV() > 1
                         ? netVehicleKw * 1000.0 / section.voltageV() : 0;
@@ -131,6 +139,7 @@ public final class ElectricalRuntime {
         VehicleTelemetryApi.remove(vehicleId);
         COMPATIBILITY_IDS.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
+        VEHICLE_SUPPLIES.remove(vehicleId);
         LAST_SEEN.remove(vehicleId);
         REGENERATION_LATCH.remove(vehicleId);
     }
