@@ -32,7 +32,7 @@ public abstract class VehiclePhysicsMixin {
     @Inject(method = "simulateMoving", at = @At("TAIL"), remap = false)
     private void mtr4physics$applyPhysics(long millisElapsed, @Coerce Object vehiclePositions,
                                           int currentIndex, CallbackInfo ci) {
-        VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, millisElapsed);
+        VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart, millisElapsed);
         VehiclePhysicsRuntime.enforceMovementSafety(
                 this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart);
     }
