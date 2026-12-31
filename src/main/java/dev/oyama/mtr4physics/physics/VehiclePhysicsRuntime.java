@@ -171,6 +171,19 @@ public final class VehiclePhysicsRuntime {
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
             double candidateMPerMs = candidateMps / 1000.0;
             write(vehicle, "speed", candidateMPerMs);
+            if (!clientside) {
+                ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
+                ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
+                double brakeCylinderKpa = effective.stream()
+                        .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
+                VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
+                        runtimeVehicleId, System.currentTimeMillis(),
+                        electrical.voltageV(), electrical.currentA(),
+                        0, 0, brakeCylinderKpa,
+                        liveElectrical.sivAvailable(), liveElectrical.tractionAvailable(),
+                        liveElectrical.regenerativeBrakingAvailable(),
+                        electrical.available(), false));
+            }
 
             updateGeneratedSound(vehicle, speedMps, candidateMps, railProgress, effective);
             if (clientside) {
