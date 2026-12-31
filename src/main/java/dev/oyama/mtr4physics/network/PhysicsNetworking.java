@@ -67,6 +67,7 @@ public final class PhysicsNetworking {
             double currentLimit = buf.readDouble();
             double absorption = buf.readDouble();
             double maxMultiplier = buf.readDouble();
+            boolean internalSourceEnabled = buf.readBoolean();
             String dimension = buf.readString(128);
             int blockX = buf.readInt(), blockY = buf.readInt(), blockZ = buf.readInt();
             server.execute(() -> {
@@ -75,7 +76,7 @@ public final class PhysicsNetworking {
                     ElectricalSystemModel.Substation substation = new ElectricalSystemModel.Substation(
                             sectionId, ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
                             voltage, ac ? frequency : 0, resistance, currentLimit, absorption, maxMultiplier,
-                            dimension, blockX, blockY, blockZ);
+                            dimension, blockX, blockY, blockZ, internalSourceEnabled);
                     WorldPhysicsSettingsManager.putSubstation(substation);
                     MTR4Physics.LOGGER.info("Saved placed substation configuration {}", sectionId);
                 } catch (IOException | RuntimeException exception) {
@@ -235,6 +236,7 @@ public final class PhysicsNetworking {
             out.writeDouble(value.currentLimitA());
             out.writeDouble(value.regenerativeAbsorptionKw());
             out.writeDouble(value.maximumVoltageMultiplier());
+            out.writeBoolean(value.internalSourceEnabled());
             out.writeString(value.dimension(), 128);
             out.writeInt(value.blockX()); out.writeInt(value.blockY()); out.writeInt(value.blockZ());
         });
