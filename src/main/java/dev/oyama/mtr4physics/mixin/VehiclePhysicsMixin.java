@@ -26,6 +26,12 @@ public abstract class VehiclePhysicsMixin {
     @Unique
     private static int mtr4physics$tailDiagnostics;
 
+    @Unique
+    private static int mtr4physics$stoppedHeadDiagnostics;
+
+    @Unique
+    private static int mtr4physics$stoppedTailDiagnostics;
+
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                              int currentIndex, CallbackInfo ci) {
@@ -64,14 +70,44 @@ public abstract class VehiclePhysicsMixin {
                 this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart);
     }
 
+    @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
+    private void mtr4physics$diagnoseStoppedHead(long millisElapsed, @Coerce Object vehiclePositions,
+                                                 int currentIndex, CallbackInfo ci) {
+        if (++mtr4physics$stoppedHeadDiagnostics >= 20) {
+            mtr4physics$stoppedHeadDiagnostics = 0;
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                    "MTR Vehicle.simulateStopped HEAD reached: elapsedMs={} index={} {}",
+                    millisElapsed, currentIndex, VehiclePhysicsRuntime.describeVehicleState(this));
+        }
+    }
+
+    @Inject(method = "simulateStopped", at = @At("TAIL"), remap = false)
+    private void mtr4physics$diagnoseStoppedTail(long millisElapsed, @Coerce Object vehiclePositions,
+                                                 int currentIndex, CallbackInfo ci) {
+        if (++mtr4physics$stoppedTailDiagnostics >= 20) {
+            mtr4physics$stoppedTailDiagnostics = 0;
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                    "MTR Vehicle.simulateStopped TAIL reached: elapsedMs={} index={} {}",
+                    millisElapsed, currentIndex, VehiclePhysicsRuntime.describeVehicleState(this));
+        }
+    }
+
     @Inject(method = "startUp", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void mtr4physics$guardStartup(CallbackInfo ci) {
-        if (!VehiclePhysicsRuntime.hasTractionSupply(this)) ci.cancel();
+        boolean supplied = VehiclePhysicsRuntime.hasTractionSupply(this);
+        dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                "MTR Vehicle.startUp electrical gate: supplied={} {}",
+                supplied, VehiclePhysicsRuntime.describeVehicleState(this));
+        if (!supplied) ci.cancel();
     }
 
     @Inject(method = "tryStartUp", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void mtr4physics$guardTryStartup(CallbackInfo ci) {
-        if (!VehiclePhysicsRuntime.hasTractionSupply(this)) ci.cancel();
+        boolean supplied = VehiclePhysicsRuntime.hasTractionSupply(this);
+        dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                "MTR Vehicle.tryStartUp electrical gate: supplied={} {}",
+                supplied, VehiclePhysicsRuntime.describeVehicleState(this));
+        if (!supplied) ci.cancel();
     }
 
     @Unique
