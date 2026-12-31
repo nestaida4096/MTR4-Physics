@@ -97,6 +97,7 @@ public final class VehiclePhysicsRuntime {
                     electricalState = ElectricalRuntime.update(runtimeVehicleId, sectionId,
                             compatibilityId, tractionKw, regenerativeKw);
                 } else {
+                    ElectricalRuntime.setUnavailable(runtimeVehicleId);
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                 }
                 if (powerLevel > 0 && !electricalState.tractionAvailable()) {
