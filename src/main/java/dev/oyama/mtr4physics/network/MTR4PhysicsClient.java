@@ -31,6 +31,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             SIDING_CACHE.clear();
             SIV_AVAILABLE.clear();
             ADAPTER_STATUSES = List.of();
+            RAIL_BINDINGS = Map.of();
             dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
             ClientPhysicsSettingsCache.clearAll();
             client.execute(ClientPcmAudioEngine::stopAll);

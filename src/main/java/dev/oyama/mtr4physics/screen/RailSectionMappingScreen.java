@@ -20,7 +20,9 @@ import org.mtr.mod.screen.MTRScreenBase;
 public final class RailSectionMappingScreen extends MTRScreenBase {
     private final ScreenExtension previous;
     private TextFieldWidgetExtension railHexId;
-    private TextFieldWidgetExtension sectionId;\n    private java.util.List<java.util.Map.Entry<String, String>> existing = java.util.List.of();\n    private int selectedIndex = -1;
+    private TextFieldWidgetExtension sectionId;
+    private java.util.List<java.util.Map.Entry<String, String>> existing = java.util.List.of();
+    private int selectedIndex = -1;
 
     public RailSectionMappingScreen(ScreenExtension previous) {
         super(previous);
@@ -29,7 +31,8 @@ public final class RailSectionMappingScreen extends MTRScreenBase {
 
     @Override
     protected void init2() {
-        super.init2();\n        MTR4PhysicsClient.requestRailBindings();
+        super.init2();
+        MTR4PhysicsClient.requestRailBindings();
         int left = Math.max(12, width / 2 - 160);
         int top = Math.max(65, height / 2 - 70);
         railHexId = new TextFieldWidgetExtension(left, top + 20, 320, 20, 128,
