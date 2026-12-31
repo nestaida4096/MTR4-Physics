@@ -17,7 +17,8 @@ import org.mtr.mod.screen.MTRScreenBase;
 /** Per-siding electrical supply and vehicle compatibility editor. */
 public final class ElectricalSettingsScreen extends MTRScreenBase {
     private final ScreenExtension previous;
-    private final long sidingId;
+    private final Long sidingId;
+    private final String defaultSectionId;
     private final TextFieldWidgetExtension[] fields = new TextFieldWidgetExtension[14];
     private ButtonWidgetExtension supplyButton;
     private boolean ac;
@@ -26,13 +27,22 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
         super(previous);
         this.previous = previous;
         this.sidingId = sidingId;
+        this.defaultSectionId = "traction-" + sidingId;
+    }
+
+    /** Constructor used by a placed substation block. */
+    public ElectricalSettingsScreen(ScreenExtension previous, String sectionId) {
+        super(previous);
+        this.previous = previous;
+        this.sidingId = null;
+        this.defaultSectionId = sectionId;
     }
 
     @Override
     protected void init2() {
         super.init2();
         String[] defaults = {
-                "traction-" + sidingId, "1500", "50", "0.08", "3000", "500",
+                defaultSectionId, "1500", "50", "0.08", "3000", "500",
                 "1.15", "1000", "2000", "45", "65", "900", "1350", "1620"
         };
         String[] labels = {
@@ -104,11 +114,15 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                     new ElectricalSystemModel.VehicleCompatibility(substation.supplyType(),
                             minVoltage, maxVoltage, ac ? minFrequency : 0,
                             ac ? maxFrequency : 0, sivMinimum, tractionMinimum, regenCutout);
-            MTR4PhysicsClient.updateElectrical(sidingId, substation, compatibility);
+            if (sidingId == null) {
+                MTR4PhysicsClient.updateSubstation(substation);
+            } else {
+                MTR4PhysicsClient.updateElectrical(sidingId, substation, compatibility);
+            }
             MinecraftClient.getInstance().openScreen(new Screen(previous));
         } catch (RuntimeException exception) {
             dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn(
-                    "Invalid electrical settings for siding " + sidingId, exception);
+                    "Invalid electrical settings for " + (sidingId == null ? defaultSectionId : "siding " + sidingId), exception);
         }
     }
 
@@ -120,7 +134,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
         super.render(graphicsHolder, mouseX, mouseY, delta);
         graphicsHolder.drawText(org.mtr.mapping.mapper.TextHelper.literal(
-                "Electrical supply / vehicle compatibility - siding " + sidingId),
+                "Electrical supply / vehicle compatibility - " + (sidingId == null ? defaultSectionId : "siding " + sidingId)),
                 12, 12, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
         String[] labels = {"Section ID", "Nominal V", "AC Hz", "Internal R", "Current A",
                 "Regen absorption kW", "Max V multiplier", "Vehicle min V", "Vehicle max V",
