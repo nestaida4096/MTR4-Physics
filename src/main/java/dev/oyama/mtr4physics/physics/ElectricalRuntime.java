@@ -219,6 +219,7 @@ public final class ElectricalRuntime {
         COMPATIBILITY_IDS.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
         VEHICLE_SUPPLIES.remove(vehicleId);
+        VEHICLE_SPEEDS.remove(vehicleId);
         LAST_SEEN.remove(vehicleId);
         REGENERATION_LATCH.remove(vehicleId);
         STATES.put(vehicleId, unavailable());
