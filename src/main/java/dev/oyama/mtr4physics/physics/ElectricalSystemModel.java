@@ -37,14 +37,22 @@ public final class ElectricalSystemModel {
             double acFrequencyHz,
             double internalResistanceOhms,
             double currentLimitA,
-            double regenerativeAbsorptionKw,
-            double maximumVoltageMultiplier
+            double regenerativeAbsorptionKw, double maximumVoltageMultiplier,
+            String dimension, int blockX, int blockY, int blockZ
     ) {
+        public Substation(String sectionId, SupplyType supplyType, double nominalVoltageV,
+                double acFrequencyHz, double internalResistanceOhms, double currentLimitA,
+                double regenerativeAbsorptionKw, double maximumVoltageMultiplier) {
+            this(sectionId, supplyType, nominalVoltageV, acFrequencyHz, internalResistanceOhms,
+                    currentLimitA, regenerativeAbsorptionKw, maximumVoltageMultiplier,
+                    "minecraft:overworld", 0, 0, 0);
+        }
         public Substation {
             if (sectionId == null || sectionId.isBlank()) {
                 throw new IllegalArgumentException("Electrical section id must not be blank");
             }
             Objects.requireNonNull(supplyType, "supplyType");
+            if (dimension == null || dimension.isBlank()) dimension = "minecraft:overworld";
             if (!positive(nominalVoltageV) || !nonNegative(acFrequencyHz)
                     || !nonNegative(internalResistanceOhms) || !positive(currentLimitA)
                     || !nonNegative(regenerativeAbsorptionKw)

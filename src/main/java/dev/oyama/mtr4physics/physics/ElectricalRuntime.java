@@ -37,11 +37,16 @@ public final class ElectricalRuntime {
     public static ElectricalSystemModel.VehicleState update(String vehicleId, String sectionId,
             String compatibilityId, String fallbackCompatibilityId,
             double tractionKw, double regenerativeKw) {
+        return update(vehicleId, sectionId, compatibilityId, fallbackCompatibilityId,
+                tractionKw, regenerativeKw, WorldPhysicsSettingsManager.getSubstations().get(sectionId));
+    }
+
+    public static ElectricalSystemModel.VehicleState update(String vehicleId, String sectionId,
+            String compatibilityId, String fallbackCompatibilityId, double tractionKw,
+            double regenerativeKw, ElectricalSystemModel.Substation suppliedSubstation) {
         if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
-        var substation = WorldPhysicsSettingsManager.getSubstations().get(sectionId);
-        if (substation == null) {
-            substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
-        }
+        var substation = suppliedSubstation;
+        if (substation == null) substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
         Map<String, ElectricalSystemModel.VehicleCompatibility> configuredCompatibility =
                 WorldPhysicsSettingsManager.getVehicleCompatibility();
         // Prefer a vehicle-specific profile; retain the siding profile as a migration fallback.

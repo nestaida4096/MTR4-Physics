@@ -86,7 +86,8 @@ public final class VehiclePhysicsRuntime {
             ElectricalSystemModel.VehicleState electricalState = null;
             if (!clientside && (!WorldPhysicsSettingsManager.getSubstations().isEmpty()
                     || !ExternalEnergyAdapterApi.getStatuses().isEmpty())) {
-                String sectionId = resolveElectricalSection(extra, railProgress, sidingId);
+                ElectricalSystemModel.Substation nearby = nearestSubstation(vehicle, railProgress);
+                String sectionId = nearby == null ? null : nearby.sectionId();
                 String compatibilityId = Long.toString(sidingId);
                 double tractionScaleForDemand = tractionScale;
                 double tractionKw = powerLevel > 0 ? configured.stream()
@@ -98,8 +99,11 @@ public final class VehiclePhysicsRuntime {
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
                 if (sectionId != null) {
-                    electricalState = ElectricalRuntime.update(runtimeVehicleId, sectionId,
-                            runtimeVehicleId, Long.toString(sidingId), tractionKw, regenerativeKw);
+                    ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
+                    electricalState = supply == null
+                            ? new ElectricalSystemModel.VehicleState(false, false, false, false, 0)
+                            : ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
+                                    Long.toString(sidingId), tractionKw, regenerativeKw, supply);
                 } else {
                     ElectricalRuntime.setUnavailable(runtimeVehicleId);
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
@@ -170,7 +174,10 @@ public final class VehiclePhysicsRuntime {
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
             double candidateMPerMs = candidateMps / 1000.0;
-            write(vehicle, "speed", candidateMPerMs);
+            // Server is the only authority for movement integration. Client-side
+            // MTR replicas can have stale control packets and must not integrate speed.
+            if (!clientside) write(vehicle, "speed", candidateMPerMs);
+            else candidateMps = Math.max(0, speedAfterMtr * 1000.0);
             if (!clientside) {
                 ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
                 ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
@@ -246,6 +253,34 @@ public final class VehiclePhysicsRuntime {
      * direction and lets operators override individual rails without tying
      * electrical boundaries to a train consist.
      */
+    private static ElectricalSystemModel.Substation nearestSubstation(Object vehicle, double progress) {
+        try {
+            Object world = read(vehicle, "world");
+            String dimension = String.valueOf(invoke(invoke(world, "getRegistryKey"), "getValue"));
+            Object pos = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
+            double x = ((Number) read(pos, "x")).doubleValue(), z = ((Number) read(pos, "z")).doubleValue();
+            return WorldPhysicsSettingsManager.getSubstations().values().stream()
+                    .filter(s -> dimension.equals(s.dimension()))
+                    .map(s -> Map.entry(s, Math.hypot(x - s.blockX(), z - s.blockZ())))
+                    .filter(e -> e.getValue() <= 128.0)
+                    .min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+        } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+    }
+
+    private static ElectricalSystemModel.Substation attenuatedSupply(
+            ElectricalSystemModel.Substation s, Object vehicle, double progress) {
+        try {
+            Object pos = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
+            double x = ((Number) read(pos, "x")).doubleValue(), z = ((Number) read(pos, "z")).doubleValue();
+            double distance = Math.hypot(x - s.blockX(), z - s.blockZ());
+            double factor = Math.max(0.2, 1.0 - distance / 160.0);
+            return new ElectricalSystemModel.Substation(s.sectionId(), s.supplyType(),
+                    s.nominalVoltageV() * factor, s.acFrequencyHz(), s.internalResistanceOhms(),
+                    s.currentLimitA(), s.regenerativeAbsorptionKw(), s.maximumVoltageMultiplier(),
+                    s.dimension(), s.blockX(), s.blockY(), s.blockZ());
+        } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+    }
+
     private static String resolveElectricalSection(Object vehicleExtraData, double railProgress, long sidingId) {
         Map<String, String> bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
         String sidingDefault = bindings.get("siding:" + sidingId);

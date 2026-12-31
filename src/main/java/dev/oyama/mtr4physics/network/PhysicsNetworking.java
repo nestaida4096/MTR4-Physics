@@ -67,12 +67,15 @@ public final class PhysicsNetworking {
             double currentLimit = buf.readDouble();
             double absorption = buf.readDouble();
             double maxMultiplier = buf.readDouble();
+            String dimension = buf.readString(128);
+            int blockX = buf.readInt(), blockY = buf.readInt(), blockZ = buf.readInt();
             server.execute(() -> {
                 if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
                 try {
                     ElectricalSystemModel.Substation substation = new ElectricalSystemModel.Substation(
                             sectionId, ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
-                            voltage, ac ? frequency : 0, resistance, currentLimit, absorption, maxMultiplier);
+                            voltage, ac ? frequency : 0, resistance, currentLimit, absorption, maxMultiplier,
+                            dimension, blockX, blockY, blockZ);
                     WorldPhysicsSettingsManager.putSubstation(substation);
                     MTR4Physics.LOGGER.info("Saved placed substation configuration {}", sectionId);
                 } catch (IOException | RuntimeException exception) {
@@ -232,6 +235,8 @@ public final class PhysicsNetworking {
             out.writeDouble(value.currentLimitA());
             out.writeDouble(value.regenerativeAbsorptionKw());
             out.writeDouble(value.maximumVoltageMultiplier());
+            out.writeString(value.dimension(), 128);
+            out.writeInt(value.blockX()); out.writeInt(value.blockY()); out.writeInt(value.blockZ());
         });
         ServerPlayNetworking.send(player, SUBSTATION_SYNC, out);
     }
