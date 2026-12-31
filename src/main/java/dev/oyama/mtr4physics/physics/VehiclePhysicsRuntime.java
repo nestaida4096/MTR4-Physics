@@ -42,7 +42,11 @@ public final class VehiclePhysicsRuntime {
             List<CarPhysicsConfig> configured = clientside
                     ? ClientPhysicsSettingsCache.get(sidingId)
                     : WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
-            if (configured.isEmpty()) return;
+            String runtimeVehicleId = Integer.toUnsignedString(System.identityHashCode(vehicle), 16);
+            if (configured.isEmpty()) {
+                ElectricalRuntime.remove(runtimeVehicleId);
+                return;
+            }
 
             boolean manual = clientside
                     ? Boolean.TRUE.equals(invoke(extra, "getIsCurrentlyManual"))
@@ -89,7 +93,7 @@ public final class VehiclePhysicsRuntime {
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
                 if (sectionId != null) {
-                    electricalState = ElectricalRuntime.update(compatibilityId, sectionId,
+                    electricalState = ElectricalRuntime.update(runtimeVehicleId, sectionId,
                             compatibilityId, tractionKw, regenerativeKw);
                 } else {
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
