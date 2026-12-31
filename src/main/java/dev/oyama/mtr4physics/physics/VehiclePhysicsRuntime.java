@@ -510,6 +510,7 @@ public final class VehiclePhysicsRuntime {
             updateGeneratedSound(vehicle, speedMps, candidateMps,
                     railProgressAtStart, finalRailProgress, effective);
             if (clientside) {
+                double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
                 runtimeState.audioBrakePressurePa = brakePa;
