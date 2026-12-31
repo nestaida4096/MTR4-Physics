@@ -132,6 +132,20 @@ public final class ElectricalRuntime {
         }
     }
 
+    /** Immediately invalidate every vehicle using a removed substation section. */
+    public static synchronized void onSubstationRemoved(String sectionId) {
+        if (sectionId == null || sectionId.isBlank()) return;
+        Map<String, ElectricalSystemModel.VehicleDemand> removed = LIVE.remove(sectionId);
+        if (removed != null) {
+            for (String vehicleId : removed.keySet()) setUnavailable(vehicleId);
+        }
+        SECTIONS.remove(sectionId);
+        // Defensive cleanup for vehicles whose demand map was already moved or pruned.
+        VEHICLE_SECTIONS.forEach((vehicleId, activeSection) -> {
+            if (sectionId.equals(activeSection)) setUnavailable(vehicleId);
+        });
+    }
+
     public static void remove(String vehicleId) {
         LIVE.values().forEach(section -> section.remove(vehicleId));
         STATES.remove(vehicleId);
