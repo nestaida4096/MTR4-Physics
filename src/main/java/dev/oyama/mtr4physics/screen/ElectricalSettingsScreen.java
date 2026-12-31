@@ -18,13 +18,11 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     private final ScreenExtension previous;
     private final Long sidingId;
     private final String defaultSectionId;
-    private final TextFieldWidgetExtension voltage, frequency;
+    private TextFieldWidgetExtension voltage, frequency;
     private ButtonWidgetExtension supplyButton;
     private boolean ac;
     public ElectricalSettingsScreen(ScreenExtension previous, long sidingId) {
         super(previous); this.previous=previous; this.sidingId=sidingId; this.defaultSectionId="traction-"+sidingId;
-        voltage=new TextFieldWidgetExtension(0,0,280,20,32,TextCase.DEFAULT,"[^0-9.]",null);
-        frequency=new TextFieldWidgetExtension(0,0,280,20,32,TextCase.DEFAULT,"[^0-9.]",null);
     }
     public ElectricalSettingsScreen(ScreenExtension previous, String sectionId) {
         super(previous); this.previous=previous; this.sidingId=null; this.defaultSectionId=sectionId;
@@ -34,8 +32,10 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     @Override protected void init2() {
         super.init2();
         int left=Math.max(12,width/2-140), top=Math.max(50,height/2-80);
-        voltage.setPos2(left,top+20); voltage.setText2("1500");
-        frequency.setPos2(left,top+64); frequency.setText2("50");
+        voltage=new TextFieldWidgetExtension(left,top+20,280,20,32,TextCase.DEFAULT,"[^0-9.]",null);
+        frequency=new TextFieldWidgetExtension(left,top+64,280,20,32,TextCase.DEFAULT,"[^0-9.]",null);
+        voltage.setText2("1500");
+        frequency.setText2("50");
         addChild(new ClickableWidget(voltage)); addChild(new ClickableWidget(frequency));
         if(sidingId==null) {
             MTR4PhysicsClient.requestSubstations();
