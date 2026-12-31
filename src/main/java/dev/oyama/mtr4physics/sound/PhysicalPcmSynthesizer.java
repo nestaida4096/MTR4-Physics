@@ -40,6 +40,34 @@ public final class PhysicalPcmSynthesizer {
     }
     public enum Channel { ROLLING, RAIL_JOINT, COMPRESSOR, BRAKE_AIR, SUSPENSION, FLANGE }
     public record Metrics(double rms, double peak, double activeRatio, int zeroCrossings) {}
+    public record SpectralMetrics(double lowBandRatio, double midBandRatio,
+            double highBandRatio, double centroidHz) {}
+    /** Hann-windowed Goertzel analysis averaged over 1024-sample blocks. */
+    public static SpectralMetrics analyzeSpectrum(short[] samples,int sampleRate){
+        final int n=1024,hop=512;
+        double low=0,mid=0,high=0,total=0,weighted=0;
+        int blocks=0;
+        for(int start=0;start+n<=samples.length;start+=hop){
+            double blockTotal=0;
+            for(int k=1;k<n/2;k++){
+                double omega=2*Math.PI*k/n,coeff=2*Math.cos(omega),s1=0,s2=0;
+                for(int j=0;j<n;j++){
+                    double window=.5-.5*Math.cos(2*Math.PI*j/(n-1));
+                    double value=(samples[start+j]/32768.0)*window;
+                    double s0=value+coeff*s1-s2;s2=s1;s1=s0;
+                }
+                double power=Math.max(0,s1*s1+s2*s2-coeff*s1*s2);
+                double hz=k*(double)sampleRate/n;
+                blockTotal+=power;weighted+=hz*power;
+                if(hz>=80&&hz<300)low+=power;
+                else if(hz>=300&&hz<1000)mid+=power;
+                else if(hz>=1000&&hz<5000)high+=power;
+            }
+            total+=blockTotal;blocks++;
+        }
+        if(blocks==0||total<=1e-20)return new SpectralMetrics(0,0,0,0);
+        return new SpectralMetrics(low/total,mid/total,high/total,weighted/total);
+    }
     private PhysicalPcmSynthesizer() {}
 
     public static short[] render(Channel channel, State s, int rate, int frames, double phase0) {
