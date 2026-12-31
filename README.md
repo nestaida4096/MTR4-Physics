@@ -94,15 +94,43 @@ Cloth Config等のConfigライブラリを利用する。物理機能・音響�
 
 ## 車両状態 API
 
-他Modから車両識別ID（MTRの安定した10進数ID文字列）を使って、サーバー権威の車両状態を取得できる。
+`dev.oyama.mtr4physics.physics.VehicleStateApi` はMTRの車両IDを **long** として扱う。JavaScriptの `Number` にIDを変換すると2^53を超える値で整数精度を失うため、JCMスクリプトではIDを取り出さず、`VehicleWrapper` 自体をヘルパーへ渡す。
 
-`dev.oyama.mtr4physics.physics.VehicleStateApi` の主なメソッド：
+### JCM Vehicle Scripting
 
-- `getState(String vehicleId, int carIndex)`: 指定号車のモーター電流と、編成共通の架線電圧・ブレーキ管圧力・主空気だめ圧力・ブレーキシリンダー圧力をまとめて取得する。号車インデックスは0始まり。
-- `getContactLineVoltageV(String vehicleId)`: 架線電圧（V）。
-- `getMotorCurrentA(String vehicleId, int carIndex)`: 指定号車のモーター電流（A）。力行は正、回生は負。
-- `getBrakePipePressureKpa(String vehicleId)`: ブレーキ管圧力（kPa）。
-- `getMainReservoirPressureKpa(String vehicleId)`: 主空気だめ圧力（kPa）。
-- `getBrakeCylinderPressureKpa(String vehicleId)`: ブレーキシリンダー圧力（kPa）。
+`dev.oyama.mtr4physics.physics.VehicleStateJcmApi` を使用する。JCMの `render(ctx, state, vehicle)` に渡される `vehicle` は `VehicleWrapper` であり、`getId()` はlongを返す。
 
-各取得メソッドは `Optional` / `OptionalDouble` を返す。車両未登録・未計測・範囲外の号車インデックスでは空値となる。値はサーバー側シミュレーションから更新される。
+```javascript
+function render(ctx, state, vehicle) {
+    // vehicleはJCMのVehicleWrapper。IDをNumber/Stringへ変換しない。
+    var trainState = Packages.dev.oyama.mtr4physics.physics.VehicleStateJcmApi.getState(vehicle, 0);
+    if (trainState == null) {
+        return; // サーバー状態の受信待ち、または未計測
+    }
+
+    var voltage = trainState.contactLineVoltageV();
+    var current = trainState.motorCurrentA();
+    var brakePipe = trainState.brakePipePressureKpa();
+    var reservoir = trainState.mainReservoirPressureKpa();
+    var cylinder = trainState.brakeCylinderPressureKpa();
+}
+```
+
+- `VehicleStateJcmApi.getState(vehicleWrapper)`: 先頭車（carIndex 0）の状態を返す。
+- `VehicleStateJcmApi.getState(vehicleWrapper, carIndex)`: 指定号車の状態を返す。号車インデックスは0始まり。
+- データがまだない場合、範囲外、または引数が不正な場合は `null` を返す。
+- 戻り値は `VehicleStateApi.State`。車両IDはlong、サンプル時刻はミリ秒、電圧はV、電流はA、圧力はkPa。力行電流は正、回生電流は負。
+- 状態はサーバー権威で計算され、クライアントへ約4Hzで同期される。
+
+### Java API
+
+`VehicleStateApi` の取得メソッドはlong IDを受け取る。
+
+- `getState(long vehicleId, int carIndex)`: 指定号車の電流と編成共通の電圧・圧力をまとめて取得する。
+- `getContactLineVoltageV(long vehicleId)`: 架線電圧（V）。
+- `getMotorCurrentA(long vehicleId, int carIndex)`: 指定号車のモーター電流（A）。
+- `getBrakePipePressureKpa(long vehicleId)`: ブレーキ管圧力（kPa）。
+- `getMainReservoirPressureKpa(long vehicleId)`: 主空気だめ圧力（kPa）。
+- `getBrakeCylinderPressureKpa(long vehicleId)`: ブレーキシリンダー圧力（kPa）。
+
+各取得メソッドは `Optional` / `OptionalDouble` を返す。車両未登録・未計測・範囲外の号車インデックスでは空値となる。
