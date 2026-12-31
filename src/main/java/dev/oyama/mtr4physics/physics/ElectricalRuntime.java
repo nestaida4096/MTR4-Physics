@@ -154,6 +154,19 @@ public final class ElectricalRuntime {
                     STATES.put(demand.vehicleId(), unavailable());
                     continue;
                 }
+                // Persisted profiles created before the 120% rule may still contain
+                // the former 108% threshold. Their rated voltage is the midpoint of
+                // the configured minimum/maximum operating range, so normalize at
+                // runtime without requiring users to recreate saved profiles.
+                if (compatibilityId == null || !compatibilityId.startsWith("auto:")) {
+                    double ratedVoltage = (compatibility.minimumVoltageV()
+                            + compatibility.maximumVoltageV()) / 2.0;
+                    compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                            compatibility.supplyType(), compatibility.minimumVoltageV(),
+                            compatibility.maximumVoltageV(), compatibility.minimumAcFrequencyHz(),
+                            compatibility.maximumAcFrequencyHz(), compatibility.sivMinimumVoltageV(),
+                            compatibility.tractionMinimumVoltageV(), ratedVoltage * 1.20);
+                }
                 var vehicleSupply = VEHICLE_SUPPLIES.getOrDefault(demand.vehicleId(), substation);
                 double attenuation = vehicleSupply.nominalVoltageV() / Math.max(1.0, substation.nominalVoltageV());
                 var vehicleSection = new ElectricalSystemModel.SectionState(section.sectionId(),
