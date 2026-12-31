@@ -18,6 +18,11 @@ class SoundEventModelTest {
         assertEquals(1.0, SoundEventModel.evaluate(input(false, true), true).railJoint());
     }
 
+    @Test void emitsOneImpactForEachAxleCrossingInTheSameTick() {
+        var events = SoundEventModel.evaluate(input(false, true), 4, false);
+        assertEquals(4.0, events.railJoint());
+    }
+
     @Test void railJointPitchIsLinearAndNotClampedAtOne() {
         assertEquals(0.0, SoundEventModel.railJointPitch(0), 1.0e-9);
         assertEquals(1.0, SoundEventModel.railJointPitch(40.0 / 3.6), 1.0e-9);
