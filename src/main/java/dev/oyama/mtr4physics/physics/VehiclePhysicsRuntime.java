@@ -114,14 +114,16 @@ public final class VehiclePhysicsRuntime {
     public static String describeVehicleState(Object vehicle) {
         try {
             Object extra = read(vehicle, "vehicleExtraData");
+            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            String manual = clientside ? "n/a(client)" : String.valueOf(invoke(vehicle, "isCurrentlyManual"));
             return "vehicle=" + read(vehicle, "id")
-                    + " side=" + (Boolean.TRUE.equals(read(vehicle, "isClientside")) ? "client" : "server")
+                    + " side=" + (clientside ? "client" : "server")
                     + " powerLevel=" + invoke(extra, "getPowerLevel")
                     + " siding=" + invoke(extra, "getSidingId")
                     + " speedMPerMs=" + read(vehicle, "speed")
                     + " railProgress=" + read(vehicle, "railProgress")
                     + " stoppingPoint=" + invoke(extra, "getStoppingPoint")
-                    + " manual=" + invoke(vehicle, "isCurrentlyManual");
+                    + " manual=" + manual;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             return "stateUnavailable=" + exception.getClass().getSimpleName()
                     + ":" + String.valueOf(exception.getMessage());
