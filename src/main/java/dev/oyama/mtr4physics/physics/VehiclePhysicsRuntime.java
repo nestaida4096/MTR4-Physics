@@ -479,9 +479,17 @@ public final class VehiclePhysicsRuntime {
             // the native displacement on the server while overwriting only speed
             // creates a one-tick lag; rolling it back in a second safety pass can
             // produce visible forward/backward oscillation.
-            write(vehicle, "speed", candidateMPerMs);
-            double finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
-            write(vehicle, "railProgress", finalRailProgress);
+            // MTR's server simulation is authoritative. The client still computes
+            // local audio/lateral prediction, but must not overwrite its independently
+            // synchronized speed or rail progress with a second physics integration.
+            double finalRailProgress;
+            if (clientside) {
+                finalRailProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            } else {
+                write(vehicle, "speed", candidateMPerMs);
+                finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
+                write(vehicle, "railProgress", finalRailProgress);
+            }
             double maximumBrakeCylinderKpa = configured.stream()
                     .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
             // Run the same pneumatic state machine on both logical sides so local
@@ -505,6 +513,25 @@ public final class VehiclePhysicsRuntime {
                         liveElectrical.sivAvailable(), liveElectrical.tractionAvailable(),
                         liveElectrical.regenerativeBrakingAvailable(),
                         true, true, liveElectrical.tractionPowerFactor()));
+                List<Double> perCarMotorCurrent = new ArrayList<>(configured.size());
+                for (CarPhysicsConfig car : configured) {
+                    double currentA = 0;
+                    if (car.motorized() && electrical.voltageV() > 1.0) {
+                        if (powerLevel > 0 && liveElectrical.tractionAvailable()) {
+                            currentA = car.motorPowerKwPerMotor() * car.motorCount()
+                                    * tractionScale * 1000.0 / electrical.voltageV();
+                        } else if (powerLevel < 0 && powerLevel > -8
+                                && liveElectrical.regenerativeBrakingAvailable()) {
+                            currentA = -car.motorPowerKwPerMotor() * car.motorCount()
+                                    * Math.min(0.65, brakeScale * 0.65)
+                                    * 1000.0 / electrical.voltageV();
+                        }
+                    }
+                    perCarMotorCurrent.add(currentA);
+                }
+                VehicleStateApi.publish(runtimeVehicleId, electrical.voltageV(),
+                        perCarMotorCurrent, pneumatic.brakePipeKpa(),
+                        pneumatic.mainReservoirKpa(), pneumatic.brakeCylinderKpa());
             }
 
             updateGeneratedSound(vehicle, speedMps, candidateMps,
