@@ -56,6 +56,8 @@ public final class VehicleTelemetryHud {
             if (changed) save();
         });
         HudRenderCallback.EVENT.register(VehicleTelemetryHud::render);
+        dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                "Vehicle telemetry HUD initialized (F8 toggle, F9 voltage, F10 current, F11 pneumatic)");
     }
 
     private static void render(DrawContext context, float tickDelta) {
@@ -63,12 +65,12 @@ public final class VehicleTelemetryHud {
         List<VehicleTelemetryApi.Snapshot> snapshots = VehicleTelemetryApi.getAllLatest().stream()
                 .sorted(Comparator.comparingLong(VehicleTelemetryApi.Snapshot::sampleTimeMillis).reversed())
                 .limit(5).toList();
-        if (snapshots.isEmpty()) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.options.hudHidden) return;
         int x = 8, y = 8, lineHeight = 11;
-        int width = 236;
-        int rows = 1;
+        int width = 280;
+        int rows = snapshots.isEmpty() ? 2 : 1;
         for (VehicleTelemetryApi.Snapshot s : snapshots) {
             rows += 1;
             if (voltageEnabled || currentEnabled) rows++;
@@ -78,6 +80,11 @@ public final class VehicleTelemetryHud {
         context.fill(x - 4, y - 4, x + width, y + height, 0xA9000000);
         context.drawTextWithShadow(client.textRenderer, "MTR4 Physics - Vehicle telemetry", x, y, 0xFFFFFFFF);
         y += lineHeight;
+        if (snapshots.isEmpty()) {
+            context.drawTextWithShadow(client.textRenderer,
+                    "車両データ待機中（車両が動作すると表示されます）", x + 6, y, 0xFFFFD080);
+            return;
+        }
         for (VehicleTelemetryApi.Snapshot s : snapshots) {
             context.drawTextWithShadow(client.textRenderer, "Vehicle " + s.vehicleId(), x, y, 0xFF80D8FF);
             y += lineHeight;
