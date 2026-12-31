@@ -190,7 +190,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeString(railHexId, 128);
         buf.writeString(sectionId, 128);
-        ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_UPDATE, buf);
+        ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_UPDATE, buf);\n        requestRailBindings();
     }
 
     public static void updateSubstation(ElectricalSystemModel.Substation substation) {
