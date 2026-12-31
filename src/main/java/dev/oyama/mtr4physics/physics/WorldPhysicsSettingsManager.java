@@ -33,22 +33,6 @@ public final class WorldPhysicsSettingsManager {
     public static synchronized void putSubstation(ElectricalSystemModel.Substation value) throws IOException { requireWritable(); settings.putSubstation(value); store.save(settings); }
     public static synchronized void removeSubstation(String id) throws IOException { requireWritable(); settings.removeSubstation(id); store.save(settings); }
     public static synchronized void bindRailSection(String railKey, String sectionId) throws IOException { requireWritable(); settings.bindRailSection(railKey, sectionId); store.save(settings); }
-    /** Persist a discovered active MTR rail's default electrical section only once. */
-    public static synchronized String getOrBindRailSection(String railKey, String fallbackSectionId) {
-        if (settings == null || railKey == null || railKey.isBlank()) return fallbackSectionId;
-        String existing = settings.railSectionBindings().get(railKey);
-        if (existing != null && !existing.isBlank()) return existing;
-        if (fallbackSectionId == null || fallbackSectionId.isBlank() || store == null) return fallbackSectionId;
-        settings.bindRailSection(railKey, fallbackSectionId);
-        try {
-            store.save(settings);
-            return fallbackSectionId;
-        } catch (IOException exception) {
-            settings.unbindRailSection(railKey);
-            MTR4Physics.LOGGER.error("Could not persist automatically discovered electrical rail binding " + railKey, exception);
-            return fallbackSectionId;
-        }
-    }
     public static synchronized void unbindRailSection(String railKey) throws IOException { requireWritable(); settings.unbindRailSection(railKey); store.save(settings); }
     public static synchronized void setVehicleCompatibility(String vehicleId, ElectricalSystemModel.VehicleCompatibility value) throws IOException { requireWritable(); settings.setVehicleCompatibility(vehicleId, value); store.save(settings); }
 
