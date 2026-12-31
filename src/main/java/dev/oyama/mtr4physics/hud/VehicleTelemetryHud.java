@@ -72,7 +72,7 @@ public final class VehicleTelemetryHud {
         int width = 280;
         int rows = snapshots.isEmpty() ? 2 : 1;
         for (VehicleTelemetryApi.Snapshot s : snapshots) {
-            rows += 1;
+            rows += 2;
             if (voltageEnabled || currentEnabled) rows++;
             if (pneumaticEnabled) rows++;
         }
@@ -82,11 +82,17 @@ public final class VehicleTelemetryHud {
         y += lineHeight;
         if (snapshots.isEmpty()) {
             context.drawTextWithShadow(client.textRenderer,
-                    "車両データ待機中（車両が動作すると表示されます）", x + 6, y, 0xFFFFD080);
+                    "サーバー車両状態の受信待機中", x + 6, y, 0xFFFFD080);
             return;
         }
         for (VehicleTelemetryApi.Snapshot s : snapshots) {
             context.drawTextWithShadow(client.textRenderer, "Vehicle " + s.vehicleId(), x, y, 0xFF80D8FF);
+            y += lineHeight;
+            String tractionStatus = s.electricalDataAvailable() && s.tractionAvailable()
+                    ? "力行可能  出力係数 " + format(s.tractionPowerFactor() * 100.0, "%")
+                    : "力行不可";
+            context.drawTextWithShadow(client.textRenderer, tractionStatus, x + 6, y,
+                    s.electricalDataAvailable() && s.tractionAvailable() ? 0xFF80FF80 : 0xFFFF8080);
             y += lineHeight;
             if (voltageEnabled || currentEnabled) {
                 StringBuilder electrical = new StringBuilder();
