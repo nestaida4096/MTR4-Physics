@@ -6,7 +6,9 @@ import dev.oyama.mtr4physics.physics.CarAcousticConfig;
 import dev.oyama.mtr4physics.physics.MotorType;
 import dev.oyama.mtr4physics.physics.WorldPhysicsSettingsManager;
 import dev.oyama.mtr4physics.physics.ElectricalSystemModel;
+import dev.oyama.mtr4physics.physics.ElectricalRuntime;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -22,7 +24,9 @@ public final class PhysicsNetworking {
     public static final Identifier UPDATE = new Identifier(MTR4Physics.MOD_ID, "physics_update");
     public static final Identifier SYNC = new Identifier(MTR4Physics.MOD_ID, "physics_sync");
     public static final Identifier ELECTRICAL_UPDATE = new Identifier(MTR4Physics.MOD_ID, "electrical_update");
+    public static final Identifier ELECTRICAL_SYNC = new Identifier(MTR4Physics.MOD_ID, "electrical_sync");
     private static final int MAX_CARS = 64;
+    private static int electricalSyncTick;
 
     private PhysicsNetworking() {
     }
@@ -30,6 +34,14 @@ public final class PhysicsNetworking {
     public static void registerServer() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 server.execute(() -> sendAllSnapshots(handler.player)));
+        // Lighting state is small; sync at 4 Hz rather than sending a packet per vehicle tick.
+        // ElectricalRuntime's END_SERVER_TICK callback is registered first and solves before this.
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (++electricalSyncTick >= 5) {
+                electricalSyncTick = 0;
+                broadcastElectricalStates(server);
+            }
+        });
         ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
             server.execute(() -> sendSnapshot(player, sidingId));
@@ -99,6 +111,27 @@ public final class PhysicsNetworking {
                 }
             });
         });
+    }
+
+    private static void broadcastElectricalStates(net.minecraft.server.MinecraftServer server) {
+        Map<String, ElectricalSystemModel.VehicleState> states = ElectricalRuntime.vehicleSnapshots();
+        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        int count = (int) states.keySet().stream().filter(id -> {
+            try { Long.parseLong(id); return true; } catch (NumberFormatException ignored) { return false; }
+        }).count();
+        out.writeVarInt(count);
+        states.forEach((id, state) -> {
+            try {
+                out.writeLong(Long.parseLong(id));
+                out.writeBoolean(state.sivAvailable());
+            } catch (NumberFormatException ignored) {
+                // Runtime keys must be MTR vehicle IDs; ignore non-MTR test keys.
+            }
+        });
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            PacketByteBuf copy = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.copy(out);
+            ServerPlayNetworking.send(player, ELECTRICAL_SYNC, copy);
+        }
     }
 
     private static void sendAllSnapshots(ServerPlayerEntity player) {
