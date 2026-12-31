@@ -94,18 +94,23 @@ public final class ElectricalSystemModel {
                                double tractionPowerFactor) {
     }
 
-    /** Default horizontal supply radius. One Minecraft block is treated as one metre. */
-    public static final double DEFAULT_SUBSTATION_COVERAGE_BLOCKS = 2_000.0;
+    /**
+     * Characteristic distance for continuous line-voltage attenuation.
+     * At this distance the remaining voltage is 80% of nominal. It is not a
+     * coverage radius: distance never causes an artificial hard supply cutoff.
+     */
+    public static final double VOLTAGE_ATTENUATION_DISTANCE_BLOCKS = 2_000.0;
 
     /**
-     * Distance-related line-voltage factor for the nearest substation.
-     * The nominal voltage is reduced by up to 20% at the default coverage edge;
-     * outside the coverage radius the substation is not a valid supply.
+     * Continuous distance-related line-voltage factor. One Minecraft block is
+     * treated as one metre. The exponential curve is 1.0 at the substation and
+     * 0.8 at the characteristic distance, then approaches zero asymptotically.
+     * Vehicle compatibility thresholds determine when the remaining voltage
+     * is no longer usable.
      */
     public static double proximityVoltageFactor(double distanceBlocks) {
-        if (!Double.isFinite(distanceBlocks) || distanceBlocks < 0
-                || distanceBlocks > DEFAULT_SUBSTATION_COVERAGE_BLOCKS) return 0;
-        return 1.0 - 0.2 * distanceBlocks / DEFAULT_SUBSTATION_COVERAGE_BLOCKS;
+        if (!Double.isFinite(distanceBlocks) || distanceBlocks < 0) return 0;
+        return Math.pow(0.8, distanceBlocks / VOLTAGE_ATTENUATION_DISTANCE_BLOCKS);
     }
 
     private ElectricalSystemModel() {
