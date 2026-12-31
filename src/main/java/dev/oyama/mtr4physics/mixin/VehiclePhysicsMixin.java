@@ -66,8 +66,6 @@ public abstract class VehiclePhysicsMixin {
                     getClass().getName(), millisElapsed);
         }
         VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart, millisElapsed);
-        VehiclePhysicsRuntime.enforceMovementSafety(
-                this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart);
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
