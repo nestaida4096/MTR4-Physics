@@ -52,7 +52,7 @@ public final class VehiclePhysicsRuntime {
                 return false;
             }
             double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
-            ElectricalSystemModel.Substation substation = nearestSubstation(vehicle, progress);
+            ElectricalSystemModel.Substation substation = resolveSubstation(vehicle, extra, progress, sidingId);
             if (substation == null) {
                 ElectricalRuntime.setUnavailable(vehicleId);
                 return false;
@@ -186,7 +186,7 @@ public final class VehiclePhysicsRuntime {
                         supplied ? 1.0 : 0.0);
                 if (powerLevel > 0 && !supplied) tractionScale = 0;
             } else {
-                ElectricalSystemModel.Substation nearby = nearestSubstation(vehicle, railProgress);
+                ElectricalSystemModel.Substation nearby = resolveSubstation(vehicle, extra, railProgress, sidingId);
                 String sectionId = nearby == null ? null : nearby.sectionId();
                 String compatibilityId = Long.toString(sidingId);
                 double tractionScaleForDemand = tractionScale;
@@ -389,6 +389,31 @@ public final class VehiclePhysicsRuntime {
      * direction and lets operators override individual rails without tying
      * electrical boundaries to a train consist.
      */
+    /**
+     * Resolve supply from the active MTR PathData rail binding first, then from
+     * the siding-wide electrical section. Proximity is retained only as a
+     * compatibility fallback for worlds configured before rail mapping existed.
+     */
+    private static ElectricalSystemModel.Substation resolveSubstation(
+            Object vehicle, Object vehicleExtraData, double progress, long sidingId) {
+        try {
+            String dimension = String.valueOf(invoke(invoke(read(vehicle, "world"), "getRegistryKey"), "getValue"));
+            String sectionId = resolveElectricalSection(vehicleExtraData, progress, sidingId);
+            if (sectionId != null && !sectionId.isBlank()) {
+                ElectricalSystemModel.Substation mapped = WorldPhysicsSettingsManager
+                        .getSubstations().get(sectionId);
+                if (mapped != null && dimension.equals(mapped.dimension())) return mapped;
+                if (mapped == null) {
+                    MTR4Physics.LOGGER.warn("Rail electrical section {} is bound but no matching substation exists (vehicle={}, siding={})",
+                            sectionId, read(vehicle, "id"), sidingId);
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            MTR4Physics.LOGGER.debug("Could not resolve MTR rail electrical binding; trying proximity fallback", exception);
+        }
+        return nearestSubstation(vehicle, progress);
+    }
+
     private static ElectricalSystemModel.Substation nearestSubstation(Object vehicle, double progress) {
         try {
             Object world = read(vehicle, "world");
@@ -413,7 +438,7 @@ public final class VehiclePhysicsRuntime {
             return new ElectricalSystemModel.Substation(s.sectionId(), s.supplyType(),
                     s.nominalVoltageV() * factor, s.acFrequencyHz(), s.internalResistanceOhms(),
                     s.currentLimitA(), s.regenerativeAbsorptionKw(), s.maximumVoltageMultiplier(),
-                    s.dimension(), s.blockX(), s.blockY(), s.blockZ());
+                    s.dimension(), s.blockX(), s.blockY(), s.blockZ(), s.internalSourceEnabled());
         } catch (ReflectiveOperationException | RuntimeException e) { return null; }
     }
 
