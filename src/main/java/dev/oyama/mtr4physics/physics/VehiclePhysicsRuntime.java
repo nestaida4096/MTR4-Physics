@@ -535,7 +535,7 @@ public final class VehiclePhysicsRuntime {
                         ? electricalTelemetry.contactLineVoltageV() : 0;
                 double motorCurrent = electricalTelemetry != null && electricalTelemetry.electricalDataAvailable()
                         ? electricalTelemetry.motorCurrentA() : 0;
-                double[] soundPosition = trackPosition(vehicle, railProgress);
+                double[] soundPosition = trackPosition(vehicle, finalRailProgress);
                 MinecraftVehicleSoundEngine.tick(runtimeVehicleId, runtimeState.sound,
                         speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2]);
             }
