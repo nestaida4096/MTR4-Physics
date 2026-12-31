@@ -35,6 +35,14 @@ class SoundPackGeneratorTest {
         assertFalse(java.util.Arrays.equals(a,b));
         assertTrue(rms(a)>rms(b));
     }
+    @Test void flangeIsBroadLowMidMetallicFrictionRatherThanHighPureTone() {
+        var state=new PhysicalPcmSynthesizer.State(22,.43,25,300000,-10000,700000,.003,.01,.02,1,80,60000,.42,0);
+        short[] samples=PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.FLANGE,state,22050,22050,0);
+        var metrics=PhysicalPcmSynthesizer.measure(samples);
+        assertTrue(metrics.rms()>0.0001,"flange friction resonance is too quiet: "+metrics);
+        assertTrue(metrics.zeroCrossings()>250,"flange has collapsed into a single narrow tone: "+metrics);
+        assertTrue(metrics.zeroCrossings()<5000,"flange has excessive high-frequency mosquito content: "+metrics);
+    }
     @Test void turnoutAddsMultiImpactJointSignature() {
         var plain=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,0);
         var turnout=new PhysicalPcmSynthesizer.State(18,.43,25,300000,-10000,700000,.003,.01,.02,1,150,60000,.3,1);
