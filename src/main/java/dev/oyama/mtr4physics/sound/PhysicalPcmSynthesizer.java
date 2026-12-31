@@ -98,7 +98,8 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(flangeBaseModes[3],1.8,rate),
                 new Resonator(flangeBaseModes[4],2.0,rate)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
-        double flangeContactLow=0, flangeContactSlow=0;
+        double flangeContactLow=0, flangeContactSlow=0, flangeLowpass=0;
+        double flangeLowpassAlpha=1.0-Math.exp(-2.0*Math.PI*1900.0/rate);
         double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
         List<Double> axleOffsets=new java.util.ArrayList<>();
         for(int car=0;car<s.carAcoustics().size();car++){
@@ -258,7 +259,7 @@ public final class PhysicalPcmSynthesizer {
                                 +.07*Math.sin(2*Math.PI*(2.3+wheelHz*.11)*t+1.2);
                         double excitation=stickSlip*(.20+.80*frictionDrive)*loadFactor*irregularity;
                         double metallic=0;
-                        double[] weights={1.0,.78,.48,.24,.10};
+                        double[] weights={1.0,.58,.30,.12,.035};
                         for(int k=0;k<flangeModes.length;k++){
                             double modalDrift=1.0+speedShift*.015
                                     +.012*Math.sin(2*Math.PI*(.22+k*.09)*t+k*.61);
@@ -267,7 +268,11 @@ public final class PhysicalPcmSynthesizer {
                         }
                         // Low-frequency friction body is dominant; upper partials are restrained.
                         double envelope=squeal*(.22+.78*frictionDrive);
-                        v=envelope*(.58*metallic+.10*stickSlip);
+                        double rawMetal=envelope*(.58*metallic+.10*stickSlip);
+                        // Suppress residual high-frequency excitation while preserving the low-mid
+                        // metallic friction body heard in the tunnel reference.
+                        flangeLowpass+=flangeLowpassAlpha*(rawMetal-flangeLowpass);
+                        v=flangeLowpass;
                     }
                 }
             }
