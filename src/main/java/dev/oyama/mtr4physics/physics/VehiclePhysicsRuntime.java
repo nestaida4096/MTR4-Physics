@@ -155,9 +155,24 @@ public final class VehiclePhysicsRuntime {
     }
 
     public static void apply(Object vehicle, double speedAtStartMPerMs, double railProgressAtStart, long elapsedMillis) {
+        String entryVehicleId = "UNKNOWN";
         try {
-            if (elapsedMillis <= 0) return;
-            Object extra = read(vehicle, "vehicleExtraData");
+            entryVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            boolean entryClient = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            Object entryExtra = read(vehicle, "vehicleExtraData");
+            int entryPower = ((Number) invoke(entryExtra, "getPowerLevel")).intValue();
+            long entrySiding = ((Number) invoke(entryExtra, "getSidingId")).longValue();
+            electricalDiagnostic(entryVehicleId,
+                    "Vehicle physics apply entered: vehicle={} side={} elapsedMs={} powerLevel={} siding={} speedStart={} progressStart={}",
+                    entryVehicleId, entryClient ? "client" : "server", elapsedMillis,
+                    entryPower, entrySiding, speedAtStartMPerMs, railProgressAtStart);
+            if (elapsedMillis <= 0) {
+                electricalDiagnostic(entryVehicleId,
+                        "Vehicle physics apply skipped: vehicle={} reason=NON_POSITIVE_ELAPSED elapsedMs={}",
+                        entryVehicleId, elapsedMillis);
+                return;
+            }
+            Object extra = entryExtra;
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
             double mtrAcceleration = ((Number) invoke(extra, "getAcceleration")).doubleValue();
@@ -449,6 +464,10 @@ public final class VehiclePhysicsRuntime {
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
                 MTR4Physics.LOGGER.error("MTR vehicle physics adapter could not read or update the pinned Vehicle runtime; physics is disabled for this runtime class", exception);
+            } else {
+                electricalDiagnostic(entryVehicleId,
+                        "Vehicle physics apply failed: vehicle={} exception={} message={}",
+                        entryVehicleId, exception.getClass().getName(), String.valueOf(exception.getMessage()));
             }
         }
     }
