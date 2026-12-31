@@ -570,18 +570,21 @@ public final class VehiclePhysicsRuntime {
                         read(vehicle, "data") == null ? "null" : read(vehicle, "data").getClass().getName());
                 return null;
             }
+            Map<String, String> bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
             String sectionId = resolveElectricalSection(vehicleExtraData, progress, sidingId);
             if (sectionId != null && !sectionId.isBlank()) {
                 ElectricalSystemModel.Substation mapped = WorldPhysicsSettingsManager
                         .getSubstations().get(sectionId);
-                if (mapped != null && dimension.equals(mapped.dimension())) return mapped;
-                if (mapped == null) {
-                    MTR4Physics.LOGGER.warn("Rail electrical section {} is bound but no matching substation exists (vehicle={}, siding={})",
-                            sectionId, read(vehicle, "id"), sidingId);
-                }
+                // An explicit but invalid binding is a dead electrical section.
+                // Do not silently energize it from a nearby, unrelated substation.
+                return mapped != null && dimension.equals(mapped.dimension()) ? mapped : null;
             }
+            // Proximity supply is retained only for legacy worlds that have never
+            // configured rail/siding electrical bindings. Once explicit mapping is
+            // in use, an unbound rail segment must remain electrically dead.
+            if (!bindings.isEmpty()) return null;
         } catch (ReflectiveOperationException | RuntimeException exception) {
-            MTR4Physics.LOGGER.debug("Could not resolve MTR rail electrical binding; trying proximity fallback", exception);
+            return null;
         }
         return nearestSubstation(vehicle, progress);
     }
