@@ -99,7 +99,7 @@ public final class VehiclePhysicsRuntime {
                                 * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
                 if (sectionId != null) {
                     electricalState = ElectricalRuntime.update(runtimeVehicleId, sectionId,
-                            compatibilityId, tractionKw, regenerativeKw);
+                            runtimeVehicleId, Long.toString(sidingId), tractionKw, regenerativeKw);
                 } else {
                     ElectricalRuntime.setUnavailable(runtimeVehicleId);
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
