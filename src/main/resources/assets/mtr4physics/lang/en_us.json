@@ -28,5 +28,6 @@
   "mtr4physics.gui.brake_valve_area": "Brake valve area (m²)",
   "mtr4physics.gui.valve_discharge": "Valve discharge coefficient (0–1)",
   "mtr4physics.gui.compressor_rpm": "Compressor speed (rpm)",
-  "mtr4physics.gui.compressor_load": "Compressor nominal load (0–1)"
+  "mtr4physics.gui.compressor_load": "Compressor nominal load (0–1)",
+  "mtr4physics.gui.electrical_settings": "Electrical supply settings"
 }
