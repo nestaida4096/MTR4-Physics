@@ -273,7 +273,7 @@ public final class VehiclePhysicsRuntime {
             Object pos = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
             double x = ((Number) read(pos, "x")).doubleValue(), z = ((Number) read(pos, "z")).doubleValue();
             double distance = Math.hypot(x - s.blockX(), z - s.blockZ());
-            double factor = Math.max(0.2, 1.0 - distance / 160.0);
+            double factor = ElectricalSystemModel.proximityVoltageFactor(distance);
             return new ElectricalSystemModel.Substation(s.sectionId(), s.supplyType(),
                     s.nominalVoltageV() * factor, s.acFrequencyHz(), s.internalResistanceOhms(),
                     s.currentLimitA(), s.regenerativeAbsorptionKw(), s.maximumVoltageMultiplier(),

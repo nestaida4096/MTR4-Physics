@@ -85,6 +85,13 @@ public final class ElectricalSystemModel {
                                double tractionPowerFactor) {
     }
 
+    /** Voltage factor for a train supplied by the nearest substation. Coverage ends at 128 blocks. */
+    public static double proximityVoltageFactor(double distanceBlocks) {
+        if (!Double.isFinite(distanceBlocks) || distanceBlocks < 0) return 0;
+        if (distanceBlocks > 128.0) return 0;
+        return Math.max(0.2, 1.0 - distanceBlocks / 160.0);
+    }
+
     private ElectricalSystemModel() {
     }
 

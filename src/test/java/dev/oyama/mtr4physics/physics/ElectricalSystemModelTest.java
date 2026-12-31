@@ -11,6 +11,15 @@ class ElectricalSystemModelTest {
                 0.02, 1200, absorptionKw, 1.15);
     }
 
+    @Test
+    void substationVoltageFallsWithDistanceAndStopsOutsideCoverage() {
+        assertEquals(1.0, ElectricalSystemModel.proximityVoltageFactor(0), 1.0e-9);
+        assertEquals(0.5, ElectricalSystemModel.proximityVoltageFactor(80), 1.0e-9);
+        assertEquals(0.2, ElectricalSystemModel.proximityVoltageFactor(128), 1.0e-9);
+        assertEquals(0.0, ElectricalSystemModel.proximityVoltageFactor(128.01), 1.0e-9);
+        assertEquals(0.0, ElectricalSystemModel.proximityVoltageFactor(Double.NaN), 1.0e-9);
+    }
+
     @Test void tractionLoadCausesVoltageDrop() {
         var state = ElectricalSystemModel.solve(dc(0),
                 List.of(new ElectricalSystemModel.VehicleDemand("train-a", 500, 0)));
