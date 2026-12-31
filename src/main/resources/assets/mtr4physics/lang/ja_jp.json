@@ -28,5 +28,6 @@
   "mtr4physics.gui.brake_valve_area": "ブレーキ弁面積 (m²)",
   "mtr4physics.gui.valve_discharge": "弁流量係数 (0～1)",
   "mtr4physics.gui.compressor_rpm": "コンプレッサー回転数 (rpm)",
-  "mtr4physics.gui.compressor_load": "コンプレッサー負荷 (0～1)"
+  "mtr4physics.gui.compressor_load": "コンプレッサー負荷 (0～1)",
+  "mtr4physics.gui.electrical_settings": "電力・電源設定"
 }
