@@ -8,6 +8,8 @@
   "mtr4physics.gui.motors": "台車あたりの電動機数",
   "mtr4physics.gui.bogies": "台車数",
   "mtr4physics.gui.brake": "ブレーキシリンダ圧力 (kPa)",
+  "mtr4physics.gui.compressor_installed": "コンプレッサー搭載: はい",
+  "mtr4physics.gui.compressor_not_installed": "コンプレッサー搭載: いいえ",
   "mtr4physics.gui.motorized_on": "電動車: はい",
   "mtr4physics.gui.motorized_off": "電動車: いいえ",
   "mtr4physics.gui.motor_ac": "電動機: AC VVVF",
