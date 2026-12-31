@@ -30,10 +30,50 @@ public final class WorldPhysicsSettingsManager {
     public static synchronized Map<String, ElectricalSystemModel.Substation> getSubstations() { return settings == null ? Map.of() : settings.substations(); }
     public static synchronized Map<String, String> getRailSectionBindings() { return settings == null ? Map.of() : settings.railSectionBindings(); }
     public static synchronized Map<String, ElectricalSystemModel.VehicleCompatibility> getVehicleCompatibility() { return settings == null ? Map.of() : settings.vehicleCompatibility(); }
-    public static synchronized void putSubstation(ElectricalSystemModel.Substation value) throws IOException { requireWritable(); settings.putSubstation(value); store.save(settings); }
-    public static synchronized void removeSubstation(String id) throws IOException { requireWritable(); settings.removeSubstation(id); store.save(settings); }
-    public static synchronized void bindRailSection(String railKey, String sectionId) throws IOException { requireWritable(); settings.bindRailSection(railKey, sectionId); store.save(settings); }
-    public static synchronized void unbindRailSection(String railKey) throws IOException { requireWritable(); settings.unbindRailSection(railKey); store.save(settings); }
+    public static synchronized void putSubstation(ElectricalSystemModel.Substation value) throws IOException {
+        requireWritable();
+        var previous = settings.substations().get(value.sectionId());
+        settings.putSubstation(value);
+        try { store.save(settings); }
+        catch (IOException exception) {
+            if (previous == null) settings.removeSubstation(value.sectionId());
+            else settings.putSubstation(previous);
+            throw exception;
+        }
+    }
+    public static synchronized void removeSubstation(String id) throws IOException {
+        requireWritable();
+        var previous = settings.substations().get(id);
+        Map<String, String> previousBindings = settings.railSectionBindings();
+        settings.removeSubstation(id);
+        try { store.save(settings); }
+        catch (IOException exception) {
+            if (previous != null) settings.putSubstation(previous);
+            previousBindings.forEach(settings::bindRailSection);
+            throw exception;
+        }
+    }
+    public static synchronized void bindRailSection(String railKey, String sectionId) throws IOException {
+        requireWritable();
+        String previous = settings.railSectionBindings().get(railKey);
+        settings.bindRailSection(railKey, sectionId);
+        try { store.save(settings); }
+        catch (IOException exception) {
+            if (previous == null) settings.unbindRailSection(railKey);
+            else settings.bindRailSection(railKey, previous);
+            throw exception;
+        }
+    }
+    public static synchronized void unbindRailSection(String railKey) throws IOException {
+        requireWritable();
+        String previous = settings.railSectionBindings().get(railKey);
+        settings.unbindRailSection(railKey);
+        try { store.save(settings); }
+        catch (IOException exception) {
+            if (previous != null) settings.bindRailSection(railKey, previous);
+            throw exception;
+        }
+    }
     public static synchronized void setVehicleCompatibility(String vehicleId, ElectricalSystemModel.VehicleCompatibility value) throws IOException {
         requireWritable();
         var previous = settings.vehicleCompatibility().get(vehicleId);
