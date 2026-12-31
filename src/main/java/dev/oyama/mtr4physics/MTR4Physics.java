@@ -15,6 +15,9 @@ public final class MTR4Physics implements ModInitializer {
     public void onInitialize() {
         SubstationBlocks.register();
         WorldPhysicsSettingsManager.registerLifecycle();
+        // Resolve queued train traction/regeneration demands before electrical
+        // telemetry is broadcast at END_SERVER_TICK.
+        dev.oyama.mtr4physics.physics.ElectricalRuntime.registerTickEnd();
         PhysicsNetworking.registerServer();
         LOGGER.info("MTR4 Physics initialized (Minecraft 1.20.1 / Fabric).");
     }
