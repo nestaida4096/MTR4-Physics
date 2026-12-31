@@ -18,6 +18,12 @@ class SoundEventModelTest {
         assertEquals(1.0, SoundEventModel.evaluate(input(false, true), true).railJoint());
     }
 
+    @Test void railJointPitchIsLinearAndNotClampedAtOne() {
+        assertEquals(0.0, SoundEventModel.railJointPitch(0), 1.0e-9);
+        assertEquals(1.0, SoundEventModel.railJointPitch(40.0 / 3.6), 1.0e-9);
+        assertEquals(1.5, SoundEventModel.railJointPitch(60.0 / 3.6), 1.0e-9);
+    }
+
     @Test void derivesPressureAndCurveRelatedEvents() {
         var events = SoundEventModel.evaluate(input(false, true), true);
         assertTrue(events.compressor() > 0);
