@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ElectricalRuntime {
     private static final Map<String, Map<String, ElectricalSystemModel.VehicleDemand>> LIVE = new ConcurrentHashMap<>();
+    private static final Map<String, String> COMPATIBILITY_IDS = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.VehicleState> STATES = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.SectionState> SECTIONS = new ConcurrentHashMap<>();
 
@@ -29,6 +30,7 @@ public final class ElectricalRuntime {
 
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
                 LIVE.computeIfAbsent(sectionId, ignored -> new ConcurrentHashMap<>());
+        COMPATIBILITY_IDS.put(vehicleId, compatibilityId);
         demands.put(vehicleId, new ElectricalSystemModel.VehicleDemand(vehicleId,
                 Math.max(0, tractionKw), Math.max(0, regenerativeKw)));
 
@@ -37,7 +39,7 @@ public final class ElectricalRuntime {
         SECTIONS.put(sectionId, section);
         for (ElectricalSystemModel.VehicleDemand demand : demands.values()) {
             ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
-                    WorldPhysicsSettingsManager.getVehicleCompatibility().get(demand.vehicleId());
+                    WorldPhysicsSettingsManager.getVehicleCompatibility().get(COMPATIBILITY_IDS.get(demand.vehicleId()));
             if (vehicleCompatibility != null) {
                 STATES.put(demand.vehicleId(), ElectricalSystemModel.evaluate(
                         substation, section, vehicleCompatibility));
@@ -49,6 +51,7 @@ public final class ElectricalRuntime {
     public static void remove(String vehicleId) {
         LIVE.values().forEach(section -> section.remove(vehicleId));
         STATES.remove(vehicleId);
+        COMPATIBILITY_IDS.remove(vehicleId);
     }
 
     public static ElectricalSystemModel.VehicleState state(String vehicleId) {
@@ -62,6 +65,7 @@ public final class ElectricalRuntime {
     public static void clear() {
         LIVE.clear();
         STATES.clear();
+        COMPATIBILITY_IDS.clear();
         SECTIONS.clear();
     }
 
