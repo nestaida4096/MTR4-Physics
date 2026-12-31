@@ -17,7 +17,7 @@ import org.mtr.mod.screen.MTRScreenBase;
 public final class VehicleCompatibilityScreen extends MTRScreenBase {
     private final ScreenExtension previous;
     private final TextFieldWidgetExtension[] fields = new TextFieldWidgetExtension[8];
-    private boolean ac;
+    private boolean ac;\n    private java.util.List<java.util.Map.Entry<String, ElectricalSystemModel.VehicleCompatibility>> existing = java.util.List.of();\n    private int selectedIndex = -1;
 
     public VehicleCompatibilityScreen(ScreenExtension previous) {
         super(previous);
@@ -26,7 +26,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
 
     @Override
     protected void init2() {
-        super.init2();
+        super.init2();\n        MTR4PhysicsClient.requestVehicleProfiles();
         String[] defaults = {"", "900", "2000", "45", "65", "900", "1350", "1620"};
         int left = Math.max(12, width / 2 - 160);
         int top = Math.max(55, height / 2 - 120);
@@ -43,6 +43,9 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         });
         typeMessage(typeButton[0]);
         addChild(new ClickableWidget(typeButton[0]));
+        ButtonWidgetExtension load = new ButtonWidgetExtension(left + 170, top + 7 * 42, 150, 20, ignored -> loadNext());
+        load.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Load next saved").data));
+        addChild(new ClickableWidget(load));
         ButtonWidgetExtension save = new ButtonWidgetExtension(left + 170, top + 8 * 42, 150, 20, ignored -> save());
         save.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Save profile").data));
         addChild(new ClickableWidget(save));
@@ -50,6 +53,24 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
                 MinecraftClient.getInstance().openScreen(new Screen(previous)));
         back.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Back").data));
         addChild(new ClickableWidget(back));
+    }
+
+    private void loadNext() {
+        existing = MTR4PhysicsClient.vehicleProfiles().entrySet().stream()
+                .sorted(java.util.Map.Entry.comparingByKey()).toList();
+        if (existing.isEmpty()) { selectedIndex = -1; return; }
+        selectedIndex = (selectedIndex + 1) % existing.size();
+        var entry = existing.get(selectedIndex);
+        var value = entry.getValue();
+        fields[0].setText2(entry.getKey());
+        fields[1].setText2(Double.toString(value.minimumVoltageV()));
+        fields[2].setText2(Double.toString(value.maximumVoltageV()));
+        fields[3].setText2(Double.toString(value.minimumAcFrequencyHz()));
+        fields[4].setText2(Double.toString(value.maximumAcFrequencyHz()));
+        fields[5].setText2(Double.toString(value.sivMinimumVoltageV()));
+        fields[6].setText2(Double.toString(value.tractionMinimumVoltageV()));
+        fields[7].setText2(Double.toString(value.regenerationCutoutVoltageV()));
+        ac = value.supplyType() == ElectricalSystemModel.SupplyType.AC;
     }
 
     private void typeMessage(ButtonWidgetExtension button) {

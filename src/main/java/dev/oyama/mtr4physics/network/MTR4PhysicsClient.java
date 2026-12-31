@@ -24,6 +24,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
     private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
     private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
     private static volatile Map<String, String> RAIL_BINDINGS = Map.of();
+    private static volatile Map<String, ElectricalSystemModel.VehicleCompatibility> VEHICLE_PROFILES = Map.of();
 
     @Override
     public void onInitializeClient() {
@@ -43,6 +44,19 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                     + "_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
             client.execute(() -> MinecraftClient.getInstance().openScreen(
                     new Screen(new ElectricalSettingsScreen(null, sectionId))));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.VEHICLE_COMPATIBILITY_SYNC, (client, handler, buf, responseSender) -> {
+            int count = Math.max(0, Math.min(4096, buf.readVarInt()));
+            java.util.Map<String, ElectricalSystemModel.VehicleCompatibility> profiles = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < count; i++) {
+                String id = buf.readString(128);
+                boolean ac = buf.readBoolean();
+                profiles.put(id, new ElectricalSystemModel.VehicleCompatibility(
+                        ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
+                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                        buf.readDouble(), buf.readDouble(), buf.readDouble()));
+            }
+            client.execute(() -> VEHICLE_PROFILES = Map.copyOf(profiles));
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.RAIL_BINDING_SYNC, (client, handler, buf, responseSender) -> {
             int count = Math.max(0, Math.min(4096, buf.readVarInt()));
@@ -103,6 +117,11 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
     }
 
     public static Map<String, String> railBindings() { return RAIL_BINDINGS; }
+    public static Map<String, ElectricalSystemModel.VehicleCompatibility> vehicleProfiles() { return VEHICLE_PROFILES; }
+    public static void requestVehicleProfiles() {
+        if (ClientPlayNetworking.canSend(PhysicsNetworking.VEHICLE_COMPATIBILITY_REQUEST))
+            ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_REQUEST, PacketByteBufs.create());
+    }
 
     public static void requestRailBindings() {
         if (ClientPlayNetworking.canSend(PhysicsNetworking.RAIL_BINDING_REQUEST)) {

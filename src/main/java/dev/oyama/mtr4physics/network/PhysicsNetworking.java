@@ -34,6 +34,8 @@ public final class PhysicsNetworking {
     public static final Identifier SUBSTATION_OPEN = new Identifier(MTR4Physics.MOD_ID, "substation_open");
     public static final Identifier SUBSTATION_UPDATE = new Identifier(MTR4Physics.MOD_ID, "substation_update");
     public static final Identifier VEHICLE_COMPATIBILITY_UPDATE = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_update");
+    public static final Identifier VEHICLE_COMPATIBILITY_REQUEST = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_request");
+    public static final Identifier VEHICLE_COMPATIBILITY_SYNC = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_sync");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
 
@@ -103,6 +105,8 @@ public final class PhysicsNetworking {
                 }
             });
         });
+        ServerPlayNetworking.registerGlobalReceiver(VEHICLE_COMPATIBILITY_REQUEST, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> sendVehicleCompatibility(player)));
         ServerPlayNetworking.registerGlobalReceiver(VEHICLE_COMPATIBILITY_UPDATE, (server, player, handler, buf, responseSender) -> {
             String vehicleId = buf.readString(128);
             boolean ac = buf.readBoolean();
@@ -192,6 +196,25 @@ public final class PhysicsNetworking {
                 }
             });
         });
+    }
+
+    private static void sendVehicleCompatibility(ServerPlayerEntity player) {
+        Map<String, ElectricalSystemModel.VehicleCompatibility> profiles = WorldPhysicsSettingsManager.getVehicleCompatibility();
+        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        out.writeVarInt(Math.min(4096, profiles.size()));
+        profiles.entrySet().stream().limit(4096).forEach(entry -> {
+            var value = entry.getValue();
+            out.writeString(entry.getKey(), 128);
+            out.writeBoolean(value.supplyType() == ElectricalSystemModel.SupplyType.AC);
+            out.writeDouble(value.minimumVoltageV());
+            out.writeDouble(value.maximumVoltageV());
+            out.writeDouble(value.minimumAcFrequencyHz());
+            out.writeDouble(value.maximumAcFrequencyHz());
+            out.writeDouble(value.sivMinimumVoltageV());
+            out.writeDouble(value.tractionMinimumVoltageV());
+            out.writeDouble(value.regenerationCutoutVoltageV());
+        });
+        ServerPlayNetworking.send(player, VEHICLE_COMPATIBILITY_SYNC, out);
     }
 
     private static void sendRailBindings(ServerPlayerEntity player) {
