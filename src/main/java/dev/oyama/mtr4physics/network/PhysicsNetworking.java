@@ -27,6 +27,8 @@ public final class PhysicsNetworking {
     public static final Identifier ELECTRICAL_UPDATE = new Identifier(MTR4Physics.MOD_ID, "electrical_update");
     public static final Identifier ELECTRICAL_SYNC = new Identifier(MTR4Physics.MOD_ID, "electrical_sync");
     public static final Identifier RAIL_BINDING_UPDATE = new Identifier(MTR4Physics.MOD_ID, "rail_binding_update");
+    public static final Identifier ADAPTER_STATUS_REQUEST = new Identifier(MTR4Physics.MOD_ID, "adapter_status_request");
+    public static final Identifier ADAPTER_STATUS_SYNC = new Identifier(MTR4Physics.MOD_ID, "adapter_status_sync");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
 
@@ -44,6 +46,8 @@ public final class PhysicsNetworking {
                 broadcastElectricalStates(server);
             }
         });
+        ServerPlayNetworking.registerGlobalReceiver(ADAPTER_STATUS_REQUEST,
+                (server, player, handler, buf, responseSender) -> server.execute(() -> sendAdapterStatuses(player)));
         ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
             server.execute(() -> sendSnapshot(player, sidingId));
@@ -135,6 +139,19 @@ public final class PhysicsNetworking {
                 }
             });
         });
+    }
+
+    private static void sendAdapterStatuses(ServerPlayerEntity player) {
+        var statuses = dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.getStatuses();
+        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        out.writeVarInt(statuses.size());
+        for (var status : statuses) {
+            out.writeString(status.id(), 128);
+            out.writeString(status.displayName(), 128);
+            out.writeVarInt(status.activeSections());
+            out.writeString(status.status(), 256);
+        }
+        ServerPlayNetworking.send(player, ADAPTER_STATUS_SYNC, out);
     }
 
     private static void broadcastElectricalStates(net.minecraft.server.MinecraftServer server) {
