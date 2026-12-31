@@ -27,11 +27,9 @@ public final class BveMotorNoiseExporter {
         Files.createDirectories(directory);
         int frames = (int) Math.round(sampleRate * seconds);
         writeWav(directory.resolve("MotorPower.wav"),
-                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR,
-                        powerState, sampleRate, frames, 0), sampleRate);
+                renderMotorForDirection(powerState, sampleRate, frames, false), sampleRate);
         writeWav(directory.resolve("MotorBrake.wav"),
-                PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR,
-                        brakeState, sampleRate, frames, 0), sampleRate);
+                renderMotorForDirection(brakeState, sampleRate, frames, true), sampleRate);
 
         writeTable(directory.resolve("PowerFreq.csv"), powerState, true, false);
         writeTable(directory.resolve("PowerVol.csv"), powerState, true, true);
@@ -54,6 +52,14 @@ public final class BveMotorNoiseExporter {
                 """;
         Files.writeString(directory.resolve("MotorNoise.txt"), motorNoise, StandardCharsets.UTF_8);
         Files.writeString(directory.resolve("sound.cfg"), sound, StandardCharsets.UTF_8);
+    }
+
+    static short[] renderMotorForDirection(PhysicalPcmSynthesizer.State state,
+            int sampleRate, int frames, boolean regenerative) {
+        boolean correctDirection = regenerative ? state.motorCurrentA() < 0 : state.motorCurrentA() > 0;
+        return correctDirection
+                ? PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR, state, sampleRate, frames, 0)
+                : new short[frames];
     }
 
     public static void main(String[] args) throws IOException {
@@ -82,7 +88,8 @@ public final class BveMotorNoiseExporter {
         for (int speed = 0; speed <= 160; speed += 5) {
             double value;
             if (volume) {
-                value = speed == 0 ? 0 : currentScale * voltageScale
+                boolean correctDirection = power ? state.motorCurrentA() > 0 : state.motorCurrentA() < 0;
+                value = !correctDirection || speed == 0 ? 0 : currentScale * voltageScale
                         * Math.min(1.0, speed / Math.max(1.0, referenceSpeedKmh * 0.18));
             } else {
                 value = speed == 0 ? 0.05

@@ -35,4 +35,27 @@ class BveMotorNoiseExporterTest {
         assertTrue(Files.readString(directory.resolve("sound.cfg")).contains("1 = MotorBrake.wav"));
         assertEquals("RIFF", new String(Files.readAllBytes(directory.resolve("MotorPower.wav")), 0, 4));
     }
+    @Test
+    void motorExportUsesCurrentSignAndIsSilentAtZero() {
+        var acoustic = List.of(CarAcousticConfig.defaults());
+        var positive = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
+                0, 0, 0, 10_000, 65_000, .28, 0, acoustic, 1500, 420);
+        var negative = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
+                0, 0, 0, 10_000, 65_000, .28, 0, acoustic, 1500, -250);
+        var zero = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
+                0, 0, 0, 10_000, 65_000, .28, 0, acoustic, 1500, 0);
+
+        assertTrue(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(positive, 22050, 4096, false)));
+        assertTrue(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(negative, 22050, 4096, true)));
+        assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(negative, 22050, 4096, false)));
+        assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(positive, 22050, 4096, true)));
+        assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(zero, 22050, 4096, false)));
+        assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(zero, 22050, 4096, true)));
+    }
+
+    private static boolean hasAudibleSample(short[] samples) {
+        for (short sample : samples) if (sample != 0) return true;
+        return false;
+    }
+
 }

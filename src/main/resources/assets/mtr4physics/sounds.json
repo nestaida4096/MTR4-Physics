@@ -1,0 +1,100 @@
+{
+  "manual/rolling_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/rolling_01"
+      }
+    ]
+  },
+  "manual/rolling_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/rolling_02"
+      }
+    ]
+  },
+  "manual/rail_joint_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/rail_joint_01"
+      }
+    ]
+  },
+  "manual/rail_joint_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/rail_joint_02"
+      }
+    ]
+  },
+  "manual/brake_air_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/brake_air_01"
+      }
+    ]
+  },
+  "manual/brake_air_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/brake_air_02"
+      }
+    ]
+  },
+  "manual/brake_exhaust_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/brake_exhaust_01"
+      }
+    ]
+  },
+  "manual/brake_exhaust_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/brake_exhaust_02"
+      }
+    ]
+  },
+  "manual/suspension_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/suspension_01"
+      }
+    ]
+  },
+  "manual/suspension_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/suspension_02"
+      }
+    ]
+  },
+  "manual/stop_impact_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/stop_impact_01"
+      }
+    ]
+  },
+  "manual/stop_impact_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/stop_impact_02"
+      }
+    ]
+  },
+  "manual/flange_01": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/flange_01"
+      }
+    ]
+  },
+  "manual/flange_02": {
+    "sounds": [
+      {
+        "name": "mtr4physics:manual/flange_02"
+      }
+    ]
+  }
+}

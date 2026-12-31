@@ -4,7 +4,7 @@ import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
 import dev.oyama.mtr4physics.physics.ClientPhysicsSettingsCache;
 import dev.oyama.mtr4physics.physics.ElectricalSystemModel;
-import dev.oyama.mtr4physics.sound.ClientPcmAudioEngine;
+import dev.oyama.mtr4physics.sound.MinecraftVehicleSoundEngine;
 import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.Screen;
 import dev.oyama.mtr4physics.screen.ElectricalSettingsScreen;
@@ -39,7 +39,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             RAIL_BINDINGS = Map.of();
             dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
             ClientPhysicsSettingsCache.clearAll();
-            client.execute(ClientPcmAudioEngine::stopAll);
+            client.execute(MinecraftVehicleSoundEngine::clear);
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SUBSTATION_OPEN, (client, handler, buf, responseSender) -> {
             String dimension = buf.readString(128);
@@ -126,10 +126,11 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                 double cylinder = buf.readDouble();
                 boolean electricalData = buf.readBoolean();
                 boolean pneumaticData = buf.readBoolean();
+                double tractionPowerFactor = buf.readDouble();
                 long sampledAt = buf.readLong();
                 snapshots.add(new dev.oyama.mtr4physics.physics.VehicleTelemetryApi.Snapshot(
                         Long.toString(id), sampledAt, voltage, current, brakePipe, reservoir,
-                        cylinder, siv, traction, regen, electricalData, pneumaticData));
+                        cylinder, siv, traction, regen, electricalData, pneumaticData, tractionPowerFactor));
             }
             client.execute(() -> {
                 if (++electricalReceiveDiagnostics >= 20) {

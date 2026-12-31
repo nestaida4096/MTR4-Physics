@@ -1,9 +1,7 @@
 package dev.oyama.mtr4physics.sound;
 
 import org.junit.jupiter.api.Test;
-
 import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class SoundEventModelTest {
@@ -15,25 +13,32 @@ class SoundEventModelTest {
         );
     }
 
-    @Test
-    void derivesPressureAndCurveRelatedEvents() {
-        var events = SoundEventModel.evaluate(input(false, true));
-        assertTrue(events.railJoint() > 0);
+    @Test void railJointRequiresActualNodeCrossing() {
+        assertEquals(0, SoundEventModel.evaluate(input(false, true)).railJoint());
+        assertEquals(1.0, SoundEventModel.evaluate(input(false, true), true).railJoint());
+    }
+
+    @Test void railJointPitchIsLinearAndNotClampedAtOne() {
+        assertEquals(0.0, SoundEventModel.railJointPitch(0), 1.0e-9);
+        assertEquals(1.0, SoundEventModel.railJointPitch(40.0 / 3.6), 1.0e-9);
+        assertEquals(1.5, SoundEventModel.railJointPitch(60.0 / 3.6), 1.0e-9);
+    }
+
+    @Test void derivesPressureAndCurveRelatedEvents() {
+        var events = SoundEventModel.evaluate(input(false, true), true);
         assertTrue(events.compressor() > 0);
         assertTrue(events.brakeExhaust() > 0);
         assertTrue(events.suspension() > 0);
         assertTrue(events.flangeSqueal() > 0);
     }
 
-    @Test
-    void stopImpactUsesSpeedBeforeStopping() {
+    @Test void stopImpactUsesSpeedBeforeStopping() {
         var events = SoundEventModel.evaluate(input(true, true));
         assertTrue(events.stopImpact() > 0);
         assertEquals(0, SoundEventModel.evaluate(input(true, false)).stopImpact());
     }
 
-    @Test
-    void soundCategoriesCanBeDisabledIndividually() {
+    @Test void soundCategoriesCanBeDisabledIndividually() {
         var config = new PhysicsSoundConfig(true, 0.8, 60,
                 Map.of(SoundType.FLANGE_SQUEAL, false));
         assertTrue(config.isEnabled(SoundType.RAIL_JOINT));
@@ -41,16 +46,12 @@ class SoundEventModelTest {
         assertEquals(0, config.volume(SoundType.FLANGE_SQUEAL, 1));
     }
 
-    @Test
-    void masterDisableSuppressesEveryCategory() {
+    @Test void masterDisableSuppressesEveryCategory() {
         var config = new PhysicsSoundConfig(false, 1, 48, Map.of());
-        for (SoundType type : SoundType.values()) {
-            assertFalse(config.isEnabled(type));
-        }
+        for (SoundType type : SoundType.values()) assertFalse(config.isEnabled(type));
     }
 
-    @Test
-    void rejectsInvalidVolume() {
+    @Test void rejectsInvalidVolume() {
         assertThrows(IllegalArgumentException.class,
                 () -> new PhysicsSoundConfig(true, 1.1, 48, Map.of()));
     }

@@ -2,8 +2,7 @@ package dev.oyama.mtr4physics.physics;
 
 import dev.oyama.mtr4physics.MTR4Physics;
 import dev.oyama.mtr4physics.sound.SoundEventModel;
-import dev.oyama.mtr4physics.sound.PhysicalPcmSynthesizer;
-import dev.oyama.mtr4physics.sound.ClientPcmAudioEngine;
+import dev.oyama.mtr4physics.sound.MinecraftVehicleSoundEngine;
 import dev.oyama.mtr4physics.physics.LateralDynamics;
 
 import java.lang.reflect.Field;
@@ -48,7 +47,11 @@ public final class VehiclePhysicsRuntime {
             }
             Object extra = read(vehicle, "vehicleExtraData");
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
-            if (powerLevel <= 0) return true;
+            boolean manual = Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
+            // Manual neutral/coasting does not need a startup interlock. Automatic
+            // operation must prove that a valid supply exists even while its current
+            // notch is neutral, otherwise MTR can initiate an unpowered ATO departure.
+            if (powerLevel <= 0 && manual) return true;
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
             String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
@@ -306,11 +309,17 @@ public final class VehiclePhysicsRuntime {
                 // prediction running until an authoritative snapshot arrives; the
                 // server-side interlock below remains decisive and corrects prediction.
                 boolean predictionAllowed = !fresh || supplied;
+                // Preserve independent authoritative fields; traction permission is not regeneration permission.
                 electricalState = new ElectricalSystemModel.VehicleState(
-                        fresh && authoritative.sivAvailable(), predictionAllowed,
-                        fresh && authoritative.regenerativeBrakingAvailable(), predictionAllowed,
-                        predictionAllowed ? (fresh ? 1.0 : 1.0) : 0.0);
-                if (powerLevel > 0 && fresh && !supplied) tractionScale = 0;
+                        !fresh || authoritative.electricalDataAvailable(),
+                        !fresh || authoritative.sivAvailable(),
+                        predictionAllowed,
+                        !fresh || authoritative.regenerativeBrakingAvailable(),
+                        fresh ? authoritative.tractionPowerFactor() : 1.0);
+                if (powerLevel > 0 && fresh) {
+                    tractionScale = supplied
+                            ? tractionScale * authoritative.tractionPowerFactor() : 0;
+                }
             } else {
                 ElectricalSystemModel.Substation nearby = resolveSubstation(vehicle, extra, railProgress, sidingId);
                 String sectionId = nearby == null ? null : nearby.sectionId();
@@ -327,7 +336,7 @@ public final class VehiclePhysicsRuntime {
                         .filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * tractionScaleForDemand).sum() : 0;
-                double regenerativeKw = powerLevel < 0 && powerLevel > -8
+                double regenerativeKw = powerLevel < 0 && powerLevel > -8 && speedAtStartMPerMs * 1000.0 > 0.05
                         ? configured.stream().filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
@@ -342,7 +351,8 @@ public final class VehiclePhysicsRuntime {
                         // traction; otherwise the first positive-notch tick always sees
                         // the default unavailable state and can remain inhibited.
                         ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                Long.toString(sidingId), tractionKw, regenerativeKw, supply);
+                                Long.toString(sidingId), tractionKw, regenerativeKw, supply,
+                                Math.max(0, speedAtStartMPerMs * 1000.0));
                         ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
                     }
@@ -376,7 +386,16 @@ public final class VehiclePhysicsRuntime {
                     }
                 }
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
-                    // The transition model below creates the short force gap before air pressure builds.
+                    // Remove regenerative demand from the shared section immediately
+                    // after cut-out so measured motor current also becomes zero.
+                    ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
+                    if (supply != null) {
+                        ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
+                                Long.toString(sidingId), tractionKw, 0, supply,
+                                Math.max(0, speedAtStartMPerMs * 1000.0));
+                        ElectricalRuntime.solvePending();
+                        electricalState = ElectricalRuntime.state(runtimeVehicleId);
+                    }
                     regenerativeKw = 0;
                 }
             }
@@ -454,19 +473,28 @@ public final class VehiclePhysicsRuntime {
             // Both logical sides execute the same physics equations. The server
             // remains authoritative; the client uses the latest server electrical
             // snapshot for prediction and is corrected by MTR state synchronization.
+            // MTR has already advanced railProgress using its pre-physics speed
+            // earlier in simulateMoving(). Replace that provisional displacement on
+            // both logical sides with the same integrated speed used above. Keeping
+            // the native displacement on the server while overwriting only speed
+            // creates a one-tick lag; rolling it back in a second safety pass can
+            // produce visible forward/backward oscillation.
             write(vehicle, "speed", candidateMPerMs);
-            if (clientside) {
-                write(vehicle, "railProgress", railProgressAtStart + candidateMPerMs * elapsedMillis);
-            }
+            double finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
+            write(vehicle, "railProgress", finalRailProgress);
+            double maximumBrakeCylinderKpa = configured.stream()
+                    .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
+            // Run the same pneumatic state machine on both logical sides so local
+            // sound playback follows the authoritative physical pressure model.
+            PneumaticPressureModel.State pneumatic = PneumaticPressureModel.advance(
+                    runtimeState.pneumaticState, brakeScale, maximumBrakeCylinderKpa,
+                    elapsedMillis / 1000.0);
+            runtimeState.pneumaticState = pneumatic;
+            runtimeState.mainReservoirPressurePa = pneumatic.mainReservoirKpa() * 1000.0;
+            runtimeState.compressorRunning = pneumatic.compressorRunning();
             if (!clientside) {
                 ElectricalRuntime.ElectricalTelemetry electrical = ElectricalRuntime.telemetry(runtimeVehicleId);
                 ElectricalSystemModel.VehicleState liveElectrical = ElectricalRuntime.state(runtimeVehicleId);
-                double maximumBrakeCylinderKpa = configured.stream()
-                        .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
-                PneumaticPressureModel.State pneumatic = PneumaticPressureModel.advance(
-                        runtimeState.pneumaticState, brakeScale, maximumBrakeCylinderKpa,
-                        elapsedMillis / 1000.0);
-                runtimeState.pneumaticState = pneumatic;
                 // Electrical measurements remain valid when the supply is absent:
                 // in that case the measured line voltage and motor current are both zero.
                 VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
@@ -476,28 +504,20 @@ public final class VehiclePhysicsRuntime {
                         pneumatic.brakeCylinderKpa(),
                         liveElectrical.sivAvailable(), liveElectrical.tractionAvailable(),
                         liveElectrical.regenerativeBrakingAvailable(),
-                        true, true));
+                        true, true, liveElectrical.tractionPowerFactor()));
             }
 
-            updateGeneratedSound(vehicle, speedMps, candidateMps, railProgress, effective);
+            updateGeneratedSound(vehicle, speedMps, candidateMps,
+                    railProgressAtStart, finalRailProgress, effective);
             if (clientside) {
+                double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
-                double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
-                double brakeRate = (brakePa - runtimeState.audioBrakePressurePa) / dtAudio;
-                double brakeApplication = Math.max(0, brakePa - runtimeState.audioBrakePressurePa);
-                runtimeState.mainReservoirPressurePa = Math.max(500_000,
-                        runtimeState.mainReservoirPressurePa - brakeApplication * 0.35);
-                if (runtimeState.mainReservoirPressurePa <= 720_000) runtimeState.compressorRunning = true;
-                if (runtimeState.mainReservoirPressurePa >= 850_000) runtimeState.compressorRunning = false;
-                double reservoirDeficit = Math.max(0, (850_000.0-runtimeState.mainReservoirPressurePa)/130_000.0);
-                double compressorFlow = runtimeState.compressorRunning ? 0.0018+0.0022*Math.min(1,reservoirDeficit) : 0.0;
-                if (compressorFlow > 0) {
-                    double pressureRise = (287.05 * 293.15 / 0.25) * 1.20 * compressorFlow * dtAudio;
-                    runtimeState.mainReservoirPressurePa = Math.min(850_000,
-                            runtimeState.mainReservoirPressurePa + pressureRise);
-                }
                 runtimeState.audioBrakePressurePa = brakePa;
+                runtimeState.sound = new SoundEventModel.Intensities(
+                        runtimeState.sound.railJoint(), runtimeState.compressorRunning ? 0.55 : 0,
+                        runtimeState.sound.brakeExhaust(), runtimeState.sound.suspension(),
+                        runtimeState.sound.stopImpact(), runtimeState.sound.flangeSqueal());
 
                 double curveRadius = estimateCurveRadius(vehicle, railProgress);
                 double speedForAudio = Math.max(0, candidateMps);
@@ -516,16 +536,9 @@ public final class VehiclePhysicsRuntime {
                         ? electricalTelemetry.contactLineVoltageV() : 0;
                 double motorCurrent = electricalTelemetry != null && electricalTelemetry.electricalDataAvailable()
                         ? electricalTelemetry.motorCurrentA() : 0;
-                PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
-                        speedForAudio, 0.43, 25.0, brakePa, brakeRate,
-                        runtimeState.mainReservoirPressurePa - 101_325.0, compressorFlow,
-                        runtimeState.lateralState.displacementM(), runtimeState.lateralState.velocityMps(),
-                        lateralAcceleration, curveRadius, totalMass * 9.80665, 0.25,
-                        estimateTurnoutFactor(vehicle, railProgress),
-                        configured.stream().map(CarPhysicsConfig::acoustics).toList(),
-                        lineVoltage, motorCurrent);
-                ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
-                        coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
+                double[] soundPosition = trackPosition(vehicle, finalRailProgress);
+                MinecraftVehicleSoundEngine.tick(runtimeVehicleId, runtimeState.sound,
+                        speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2]);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
@@ -560,18 +573,21 @@ public final class VehiclePhysicsRuntime {
                         read(vehicle, "data") == null ? "null" : read(vehicle, "data").getClass().getName());
                 return null;
             }
+            Map<String, String> bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
             String sectionId = resolveElectricalSection(vehicleExtraData, progress, sidingId);
             if (sectionId != null && !sectionId.isBlank()) {
                 ElectricalSystemModel.Substation mapped = WorldPhysicsSettingsManager
                         .getSubstations().get(sectionId);
-                if (mapped != null && dimension.equals(mapped.dimension())) return mapped;
-                if (mapped == null) {
-                    MTR4Physics.LOGGER.warn("Rail electrical section {} is bound but no matching substation exists (vehicle={}, siding={})",
-                            sectionId, read(vehicle, "id"), sidingId);
-                }
+                // An explicit but invalid binding is a dead electrical section.
+                // Do not silently energize it from a nearby, unrelated substation.
+                return mapped != null && dimension.equals(mapped.dimension()) ? mapped : null;
             }
+            // Proximity supply is retained only for legacy worlds that have never
+            // configured rail/siding electrical bindings. Once explicit mapping is
+            // in use, an unbound rail segment must remain electrically dead.
+            if (!bindings.isEmpty()) return null;
         } catch (ReflectiveOperationException | RuntimeException exception) {
-            MTR4Physics.LOGGER.debug("Could not resolve MTR rail electrical binding; trying proximity fallback", exception);
+            return null;
         }
         return nearestSubstation(vehicle, progress);
     }
@@ -585,7 +601,6 @@ public final class VehiclePhysicsRuntime {
             return WorldPhysicsSettingsManager.getSubstations().values().stream()
                     .filter(s -> dimension.equals(s.dimension()))
                     .map(s -> Map.entry(s, Math.hypot(x - s.blockX(), z - s.blockZ())))
-                    .filter(e -> e.getValue() <= ElectricalSystemModel.DEFAULT_SUBSTATION_COVERAGE_BLOCKS)
                     .min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
         } catch (ReflectiveOperationException | RuntimeException e) { return null; }
     }
@@ -645,17 +660,48 @@ public final class VehiclePhysicsRuntime {
     }
 
     private static void updateGeneratedSound(Object vehicle, double previousSpeedMps, double speedMps,
-                                             double railProgress, List<CarPhysicsConfig> cars) {
+                                             double previousRailProgress, double railProgress,
+                                             List<CarPhysicsConfig> cars) {
         RuntimeState state = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
-        double brakePressure = cars.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum();
+        double brakePressure = state.pneumaticState.brakeCylinderKpa();
+        double curveRadius = estimateCurveRadius(vehicle, railProgress);
+        double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
+                Math.max(0, speedMps), curveRadius, 0);
+        boolean railNodeCrossed = crossedRailNode(vehicle, previousRailProgress, railProgress);
         SoundEventModel.Input input = new SoundEventModel.Input(
                 Math.max(0, speedMps), Math.max(0, state.previousSpeedMps),
                 Math.max(0, railProgress), brakePressure, state.previousBrakePressureKpa,
-                0, 0, 0, 10_000, speedMps < 0.01, state.previousSpeedMps > 0.1
+                state.mainReservoirPressurePa / 1000.0,
+                state.previousMainReservoirPressureKpa, lateralAcceleration, curveRadius,
+                speedMps < 0.01, state.previousSpeedMps > 0.1
         );
-        state.sound = SoundEventModel.evaluate(input);
+        state.previousMainReservoirPressureKpa = state.mainReservoirPressurePa / 1000.0;
+        SoundEventModel.Intensities calculated = SoundEventModel.evaluate(input, railNodeCrossed);
+        state.sound = new SoundEventModel.Intensities(calculated.railJoint(),
+                state.compressorRunning ? 0.55 : 0.0, calculated.brakeExhaust(),
+                calculated.suspension(), calculated.stopImpact(), calculated.flangeSqueal());
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
+    }
+
+    /** Detect crossing of MTR PathData boundaries, which represent rail-node transitions. */
+    private static boolean crossedRailNode(Object vehicle, double previousProgress, double progress) {
+        if (!Double.isFinite(previousProgress) || !Double.isFinite(progress)
+                || Math.abs(progress - previousProgress) < 1.0E-6) return false;
+        try {
+            Object extra = read(vehicle, "vehicleExtraData");
+            Object pathObject = read(extra, "immutablePath");
+            if (!(pathObject instanceof List<?> path) || path.size() < 2) return false;
+            double low = Math.min(previousProgress, progress);
+            double high = Math.max(previousProgress, progress);
+            for (int i = 1; i < path.size(); i++) {
+                double nodeDistance = ((Number) invoke(path.get(i), "getStartDistance")).doubleValue();
+                if (nodeDistance > low && nodeDistance <= high) return true;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private static double estimateGradeSlope(Object vehicle, double progress, double sampleDistance) {
@@ -804,6 +850,20 @@ public final class VehiclePhysicsRuntime {
         throw new NoSuchFieldException(type.getName() + "." + name);
     }
 
+    private static double[] trackPosition(Object vehicle, double progress) {
+        try {
+            Object position = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
+            if (position == null) return new double[]{0, 0, 0};
+            return new double[]{
+                    ((Number) read(position, "x")).doubleValue(),
+                    ((Number) read(position, "y")).doubleValue(),
+                    ((Number) read(position, "z")).doubleValue()
+            };
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return new double[]{0, 0, 0};
+        }
+    }
+
     private static double coordinate(Object target, String name) {
         try {
             Object value = read(target, name);
@@ -818,6 +878,7 @@ public final class VehiclePhysicsRuntime {
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
         private double previousBrakePressureKpa;
+        private double previousMainReservoirPressureKpa = 850.0;
         private double audioBrakePressurePa;
         private PneumaticPressureModel.State pneumaticState = PneumaticPressureModel.initialState();
         private double mainReservoirPressurePa = 850_000;

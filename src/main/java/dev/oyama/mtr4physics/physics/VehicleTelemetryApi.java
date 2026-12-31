@@ -24,7 +24,8 @@ public final class VehicleTelemetryApi {
             boolean tractionAvailable,
             boolean regenerativeBrakingAvailable,
             boolean electricalDataAvailable,
-            boolean pneumaticDataAvailable
+            boolean pneumaticDataAvailable,
+            double tractionPowerFactor
     ) {
         public Snapshot(String vehicleId, long sampleTimeMillis,
                 double contactLineVoltageV, double motorCurrentA,
@@ -35,12 +36,26 @@ public final class VehicleTelemetryApi {
                     brakePipePressureKpa, mainReservoirPressureKpa, brakeCylinderPressureKpa,
                     sivAvailable, tractionAvailable, regenerativeBrakingAvailable, true, true);
         }
+        public Snapshot(String vehicleId, long sampleTimeMillis,
+                double contactLineVoltageV, double motorCurrentA,
+                double brakePipePressureKpa, double mainReservoirPressureKpa,
+                double brakeCylinderPressureKpa, boolean sivAvailable,
+                boolean tractionAvailable, boolean regenerativeBrakingAvailable,
+                boolean electricalDataAvailable, boolean pneumaticDataAvailable) {
+            this(vehicleId, sampleTimeMillis, contactLineVoltageV, motorCurrentA,
+                    brakePipePressureKpa, mainReservoirPressureKpa, brakeCylinderPressureKpa,
+                    sivAvailable, tractionAvailable, regenerativeBrakingAvailable,
+                    electricalDataAvailable, pneumaticDataAvailable,
+                    tractionAvailable ? 1.0 : 0.0);
+        }
         public Snapshot {
             if (vehicleId == null || vehicleId.isBlank() || sampleTimeMillis < 0
                     || !finiteNonNegative(contactLineVoltageV) || !Double.isFinite(motorCurrentA)
                     || !finiteNonNegative(brakePipePressureKpa)
                     || !finiteNonNegative(mainReservoirPressureKpa)
-                    || !finiteNonNegative(brakeCylinderPressureKpa)) {
+                    || !finiteNonNegative(brakeCylinderPressureKpa)
+                    || !Double.isFinite(tractionPowerFactor)
+                    || tractionPowerFactor < 0 || tractionPowerFactor > 1.5) {
                 throw new IllegalArgumentException("Invalid vehicle telemetry snapshot");
             }
         }

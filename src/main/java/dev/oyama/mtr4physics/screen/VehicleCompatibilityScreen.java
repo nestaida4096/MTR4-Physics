@@ -68,7 +68,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
             if(id.isBlank()||v<=0||(ac&&hz<=0)) throw new IllegalArgumentException("Invalid vehicle supply profile");
             MTR4PhysicsClient.updateVehicleCompatibility(id,new ElectricalSystemModel.VehicleCompatibility(
                     ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC,
-                    v*.75,v*1.25,ac?hz*.9:0,ac?hz*1.1:0,v*.8,v*.85,v*1.08));
+                    v*.75,v*1.25,ac?hz*.9:0,ac?hz*1.1:0,v*.8,v*.85,v*1.20));
         } catch(RuntimeException e) {
             dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn("Invalid vehicle supply compatibility",e);
         }
