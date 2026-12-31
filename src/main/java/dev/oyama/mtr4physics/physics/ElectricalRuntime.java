@@ -149,6 +149,7 @@ public final class ElectricalRuntime {
         LIVE.values().forEach(section -> section.remove(vehicleId));
         COMPATIBILITY_IDS.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
+        VEHICLE_SUPPLIES.remove(vehicleId);
         LAST_SEEN.remove(vehicleId);
         REGENERATION_LATCH.remove(vehicleId);
         STATES.put(vehicleId, unavailable());
