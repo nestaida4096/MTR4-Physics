@@ -87,9 +87,11 @@ public final class VehiclePhysicsRuntime {
             if (!clientside && !WorldPhysicsSettingsManager.getSubstations().isEmpty()) {
                 String sectionId = resolveElectricalSection(extra, railProgress, sidingId);
                 String compatibilityId = Long.toString(sidingId);
+                double tractionScaleForDemand = tractionScale;
                 double tractionKw = powerLevel > 0 ? configured.stream()
                         .filter(CarPhysicsConfig::motorized)
-                        .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * tractionScale).sum() : 0;
+                        .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
+                                * tractionScaleForDemand).sum() : 0;
                 double regenerativeKw = powerLevel < 0 && powerLevel > -8
                         ? configured.stream().filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
