@@ -65,6 +65,18 @@ test {
     }
 }
 
+tasks.register("generateBveMotorNoise", JavaExec) {
+    group = "build"
+    description = "Generate a BVE5/6 motor-noise pack with explicit electrical voltage/current."
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "dev.oyama.mtr4physics.sound.BveMotorNoiseExporter"
+    args layout.buildDirectory.dir("bve-motor-noise").get().asFile.absolutePath,
+            providers.gradleProperty("lineVoltage").getOrElse("1500"),
+            providers.gradleProperty("tractionCurrent").getOrElse("420"),
+            providers.gradleProperty("regenerativeCurrent").getOrElse("-300")
+}
+
 tasks.register("generatePhysicsSounds", JavaExec) {
     group = "build"
     description = "Generate separate PCM/WAV samples for all physics sound events."
