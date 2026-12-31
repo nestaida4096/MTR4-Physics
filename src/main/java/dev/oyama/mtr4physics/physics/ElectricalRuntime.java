@@ -45,9 +45,11 @@ public final class ElectricalRuntime {
         Map<String, ElectricalSystemModel.VehicleCompatibility> configuredCompatibility =
                 WorldPhysicsSettingsManager.getVehicleCompatibility();
         // Prefer a vehicle-specific profile; retain the siding profile as a migration fallback.
-        var compatibility = configuredCompatibility.get(compatibilityId);
+        String selectedCompatibilityId = compatibilityId;
+        var compatibility = configuredCompatibility.get(selectedCompatibilityId);
         if (compatibility == null && fallbackCompatibilityId != null) {
-            compatibility = configuredCompatibility.get(fallbackCompatibilityId);
+            selectedCompatibilityId = fallbackCompatibilityId;
+            compatibility = configuredCompatibility.get(selectedCompatibilityId);
         }
         if (substation == null || compatibility == null) {
             setUnavailable(vehicleId);
@@ -60,7 +62,7 @@ public final class ElectricalRuntime {
             if (previous != null) previous.remove(vehicleId);
         }
         LAST_SEEN.put(vehicleId, System.currentTimeMillis());
-        COMPATIBILITY_IDS.put(vehicleId, compatibilityId);
+        COMPATIBILITY_IDS.put(vehicleId, selectedCompatibilityId);
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
                 LIVE.computeIfAbsent(sectionId, ignored -> new ConcurrentHashMap<>());
         demands.put(vehicleId, new ElectricalSystemModel.VehicleDemand(vehicleId,
