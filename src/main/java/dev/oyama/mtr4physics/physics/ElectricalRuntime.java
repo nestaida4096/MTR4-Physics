@@ -35,13 +35,20 @@ public final class ElectricalRuntime {
 
     /** Queue this vehicle's demand; the last completed server-tick snapshot is returned. */
     public static ElectricalSystemModel.VehicleState update(String vehicleId, String sectionId,
-            String compatibilityId, double tractionKw, double regenerativeKw) {
+            String compatibilityId, String fallbackCompatibilityId,
+            double tractionKw, double regenerativeKw) {
         if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
         var substation = WorldPhysicsSettingsManager.getSubstations().get(sectionId);
         if (substation == null) {
             substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
         }
-        var compatibility = WorldPhysicsSettingsManager.getVehicleCompatibility().get(compatibilityId);
+        Map<String, ElectricalSystemModel.VehicleCompatibility> configuredCompatibility =
+                WorldPhysicsSettingsManager.getVehicleCompatibility();
+        // Prefer a vehicle-specific profile; retain the siding profile as a migration fallback.
+        var compatibility = configuredCompatibility.get(compatibilityId);
+        if (compatibility == null && fallbackCompatibilityId != null) {
+            compatibility = configuredCompatibility.get(fallbackCompatibilityId);
+        }
         if (substation == null || compatibility == null) {
             setUnavailable(vehicleId);
             return unavailable();
