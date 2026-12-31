@@ -98,7 +98,9 @@ public final class VehiclePhysicsRuntime {
             // Keep route/signal limits and MTR's stop envelope as hard constraints.
             // Manual neutral is allowed to coast downhill up to the manual speed limit.
             double speedCapMps;
-            if (manual) {
+            if (powerLevel <= -8 || (!manual && targetSpeedMps < 0)) {
+                speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
+            } else if (manual) {
                 speedCapMps = ((Number) invoke(extra, "getMaxManualSpeed")).doubleValue() * 1000.0;
             } else if (targetSpeedMps >= 0) {
                 speedCapMps = targetSpeedMps;
