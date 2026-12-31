@@ -15,6 +15,10 @@ public final class MinecraftVehicleSoundEngine {
     private static final Map<String, Long> LAST_PLAYED = new ConcurrentHashMap<>();
     private MinecraftVehicleSoundEngine() {}
 
+    public static void clear() {
+        LAST_PLAYED.clear();
+    }
+
     public static void tick(String vehicleId, SoundEventModel.Intensities sound,
             double speedMps, double x, double y, double z) {
         if (vehicleId == null || sound == null || !Double.isFinite(x)
