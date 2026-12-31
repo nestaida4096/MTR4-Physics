@@ -20,9 +20,21 @@ public abstract class VehiclePhysicsMixin {
     @Unique
     private static int mtr4physics$simulateDiagnostics;
 
+    @Unique
+    private static int mtr4physics$headDiagnostics;
+
+    @Unique
+    private static int mtr4physics$tailDiagnostics;
+
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                              int currentIndex, CallbackInfo ci) {
+        if (++mtr4physics$headDiagnostics >= 40) {
+            mtr4physics$headDiagnostics = 0;
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                    "MTR Vehicle.simulateMoving HEAD reached: vehicleClass={} elapsedMs={} index={}",
+                    getClass().getName(), millisElapsed, currentIndex);
+        }
         try {
             mtr4physics$speedAtStart = findField(getClass(), "speed").getDouble(this);
             mtr4physics$railProgressAtStart = findField(getClass(), "railProgress").getDouble(this);
@@ -35,6 +47,12 @@ public abstract class VehiclePhysicsMixin {
     @Inject(method = "simulateMoving", at = @At("TAIL"), remap = false)
     private void mtr4physics$applyPhysics(long millisElapsed, @Coerce Object vehiclePositions,
                                           int currentIndex, CallbackInfo ci) {
+        if (++mtr4physics$tailDiagnostics >= 40) {
+            mtr4physics$tailDiagnostics = 0;
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
+                    "MTR Vehicle.simulateMoving TAIL reached: vehicleClass={} elapsedMs={} index={}",
+                    getClass().getName(), millisElapsed, currentIndex);
+        }
         if (++mtr4physics$simulateDiagnostics >= 200) {
             mtr4physics$simulateDiagnostics = 0;
             dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
