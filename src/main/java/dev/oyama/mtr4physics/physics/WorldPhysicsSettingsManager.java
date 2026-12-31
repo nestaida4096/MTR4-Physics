@@ -18,6 +18,7 @@ public final class WorldPhysicsSettingsManager {
     }
 
     public static void registerLifecycle() {
+        ElectricalRuntime.registerTickEnd();
         ServerLifecycleEvents.SERVER_STARTED.register(WorldPhysicsSettingsManager::load);
         ServerLifecycleEvents.SERVER_STOPPING.register(WorldPhysicsSettingsManager::save);
     }
