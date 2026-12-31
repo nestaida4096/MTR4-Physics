@@ -46,8 +46,10 @@ public final class WorldPhysicsSettingsManager {
         var previous = settings.substations().get(id);
         Map<String, String> previousBindings = settings.railSectionBindings();
         settings.removeSubstation(id);
-        try { store.save(settings); }
-        catch (IOException exception) {
+        try {
+            store.save(settings);
+            ElectricalRuntime.onSubstationRemoved(id);
+        } catch (IOException exception) {
             if (previous != null) settings.putSubstation(previous);
             previousBindings.forEach(settings::bindRailSection);
             throw exception;
