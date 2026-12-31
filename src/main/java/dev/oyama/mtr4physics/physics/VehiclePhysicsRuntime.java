@@ -276,10 +276,19 @@ public final class VehiclePhysicsRuntime {
                                 * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
                 if (sectionId != null) {
                     ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
-                    electricalState = supply == null
-                            ? new ElectricalSystemModel.VehicleState(false, false, false, false, 0)
-                            : ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                    Long.toString(sidingId), tractionKw, regenerativeKw, supply);
+                    if (supply == null) {
+                        ElectricalRuntime.setUnavailable(runtimeVehicleId);
+                        electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
+                    } else {
+                        // update() only queues the latest demand and returns the previous
+                        // solved state. Resolve this vehicle's demand before evaluating
+                        // traction; otherwise the first positive-notch tick always sees
+                        // the default unavailable state and can remain inhibited.
+                        ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
+                                Long.toString(sidingId), tractionKw, regenerativeKw, supply);
+                        ElectricalRuntime.solvePending();
+                        electricalState = ElectricalRuntime.state(runtimeVehicleId);
+                    }
                     electricalDiagnostic(runtimeVehicleId,
                             "Vehicle electrical trace demand: vehicle={} section={} supplyValid={} tractionKw={} regenKw={} returnedState={} telemetry={}V/{}A available={}",
                             runtimeVehicleId, sectionId, supply != null, tractionKw, regenerativeKw,
