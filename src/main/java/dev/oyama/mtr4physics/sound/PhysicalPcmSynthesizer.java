@@ -86,14 +86,19 @@ public final class PhysicalPcmSynthesizer {
         double primaryK=meanPrimarySpring(s.carAcoustics()),primaryC=meanPrimaryDamper(s.carAcoustics());
         double secondaryK=meanSecondarySpring(s.carAcoustics()),secondaryC=meanSecondaryDamper(s.carAcoustics());
         double previousTrackZ=0;
-        double flangeBase=clampRange(430+wheelHz*24+creepage*9500,350,4200);
-        Resonator[] flangeModes={new Resonator(flangeBase,1.65,rate),
-                new Resonator(clampRange(flangeBase*1.72,500,6500),1.9,rate),
-                new Resonator(clampRange(flangeBase*2.55,700,8500),2.1,rate)};
-        double[] flangeBaseModes={flangeBase,clampRange(flangeBase*1.72,500,6500),
-                clampRange(flangeBase*2.55,700,8500)};
+        // Tunnel reference recording is dominated by a broad 200-300 Hz metallic friction band.
+        // Keep the principal contact modes in the low-mid range; speed and creepage move them only modestly.
+        double flangeBase=clampRange(218+wheelHz*2.2+creepage*95,205,390);
+        double[] flangeBaseModes={flangeBase,clampRange(flangeBase*1.19,245,470),
+                clampRange(flangeBase*1.78,360,760),clampRange(flangeBase*2.85,620,1250),
+                clampRange(flangeBase*4.15,850,1900)};
+        Resonator[] flangeModes={new Resonator(flangeBase,1.15,rate),
+                new Resonator(flangeBaseModes[1],1.3,rate),
+                new Resonator(flangeBaseModes[2],1.55,rate),
+                new Resonator(flangeBaseModes[3],1.8,rate),
+                new Resonator(flangeBaseModes[4],2.0,rate)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
-        double[] flangePhase={phase0*flangeBase,phase0*flangeBase*1.63,phase0*flangeBase*2.41};
+        double flangeContactLow=0, flangeContactSlow=0;
         double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
         List<Double> axleOffsets=new java.util.ArrayList<>();
         for(int car=0;car<s.carAcoustics().size();car++){
@@ -236,29 +241,33 @@ public final class PhysicalPcmSynthesizer {
                 }
                 case FLANGE -> {
                     if(squeal>.001){
-                        // Metallic wheel/rail contact tone: inharmonic, moving partials with a slow,
-                        // irregular amplitude envelope. Do not use broadband noise as the sound source.
-                        double lateralSlipVelocity=creepage;
+                        // Irregular friction-force variation excites broad, low-Q wheel/rail contact modes.
+                        // This is a metallic rubbing spectrum, not a bank of audible sine oscillators.
+                        double contactForce=noiseAt(i,0xF1A6E5L);
+                        flangeContactLow+=.018*(contactForce-flangeContactLow);
+                        flangeContactSlow+=.0025*(contactForce-flangeContactSlow);
+                        double stickSlip=(contactForce-flangeContactLow)*.72
+                                +(flangeContactLow-flangeContactSlow)*.85;
                         double frictionForce=s.friction()*s.normalForceN()
-                                *Math.tanh(lateralSlipVelocity/.08);
-                        double frictionPower=frictionForce*Math.abs(lateralSlipVelocity);
+                                *Math.tanh(creepage/.08);
+                        double frictionPower=frictionForce*Math.abs(creepage);
                         double frictionDrive=clamp(frictionPower/1_800.0);
-                        double contactMod=.72+.28*Math.sin(2*Math.PI*(.7+wheelHz*.11)*t);
-                        double metal=0;
-                        double[] weights={1.0,.48,.27};
-                        for(int k=0;k<3;k++){
-                            double shift=1.0+.045*Math.sin(2*Math.PI*(.35+k*.13)*t+k*.8)
-                                    +.025*frictionDrive;
-                            double frequency=flangeBaseModes[k]*shift;
-                            flangePhase[k]+=frequency*dt;
-                            double partial=Math.sin(2*Math.PI*flangePhase[k]+k*.37);
-                            metal+=weights[k]*partial;
-                            flangeModes[k].retune(frequency);
-                            flangeModes[k].step(partial*frictionDrive*.12);
+                        double loadFactor=Math.sqrt(Math.max(0,wheelLoad));
+                        double speedShift=1.0+Math.min(.12,speedNorm*.08+creepage*.025);
+                        double irregularity=1.0+.16*Math.sin(2*Math.PI*(1.1+wheelHz*.07)*t)
+                                +.07*Math.sin(2*Math.PI*(2.3+wheelHz*.11)*t+1.2);
+                        double excitation=stickSlip*(.20+.80*frictionDrive)*loadFactor*irregularity;
+                        double metallic=0;
+                        double[] weights={1.0,.78,.48,.24,.10};
+                        for(int k=0;k<flangeModes.length;k++){
+                            double modalDrift=1.0+speedShift*.015
+                                    +.012*Math.sin(2*Math.PI*(.22+k*.09)*t+k*.61);
+                            flangeModes[k].retune(flangeBaseModes[k]*modalDrift);
+                            metallic+=weights[k]*flangeModes[k].step(excitation);
                         }
-                        double envelope=squeal*(.32+.68*frictionDrive)*contactMod;
-                        v=envelope*(.22*metal+.08*flangeModes[0].y1
-                                +.045*flangeModes[1].y1+.025*flangeModes[2].y1);
+                        // Low-frequency friction body is dominant; upper partials are restrained.
+                        double envelope=squeal*(.22+.78*frictionDrive);
+                        v=envelope*(.58*metallic+.10*stickSlip);
                     }
                 }
             }
