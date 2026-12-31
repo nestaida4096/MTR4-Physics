@@ -25,9 +25,7 @@ public final class SubstationBlock extends Block {
     public ActionResult onUse(BlockState state, World world, BlockPos pos,
                               PlayerEntity player, Hand hand, BlockHitResult hit) {
         if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer
-                && serverPlayer.getAbilities().creativeMode
-                    || !world.isClient && player instanceof ServerPlayerEntity serverPlayer
-                    && serverPlayer.hasPermissionLevel(2)) {
+                && serverPlayer.hasPermissionLevel(2)) {
             PacketByteBuf packet = PacketByteBufs.create();
             packet.writeString(world.getRegistryKey().getValue().toString(), 128);
             packet.writeBlockPos(pos);
