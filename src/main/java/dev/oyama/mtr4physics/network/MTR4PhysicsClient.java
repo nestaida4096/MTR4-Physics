@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MTR4PhysicsClient implements ClientModInitializer {
     private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
     private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
-    private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();\n            RAIL_BINDINGS = Map.of();
+    private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
     private static volatile Map<String, String> RAIL_BINDINGS = Map.of();
 
     @Override
