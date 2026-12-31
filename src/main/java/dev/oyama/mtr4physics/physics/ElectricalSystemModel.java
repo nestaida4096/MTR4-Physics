@@ -1,0 +1,163 @@
+package dev.oyama.mtr4physics.physics;
+
+import java.util.List;
+import java.util.Objects;
+
+/** Reduced-order shared DC-link/overhead-supply model for one electrical section. */
+public final class ElectricalSystemModel {
+    public enum SupplyType { DC, AC }
+
+    public record VehicleCompatibility(
+            SupplyType supplyType,
+            double minimumVoltageV,
+            double maximumVoltageV,
+            double minimumAcFrequencyHz,
+            double maximumAcFrequencyHz,
+            double sivMinimumVoltageV,
+            double tractionMinimumVoltageV,
+            double regenerationCutoutVoltageV
+    ) {
+        public VehicleCompatibility {
+            Objects.requireNonNull(supplyType, "supplyType");
+            if (!positive(minimumVoltageV) || !positive(maximumVoltageV)
+                    || minimumVoltageV > maximumVoltageV
+                    || !nonNegative(minimumAcFrequencyHz) || !nonNegative(maximumAcFrequencyHz)
+                    || minimumAcFrequencyHz > maximumAcFrequencyHz
+                    || !positive(sivMinimumVoltageV) || !positive(tractionMinimumVoltageV)
+                    || !positive(regenerationCutoutVoltageV)) {
+                throw new IllegalArgumentException("Invalid vehicle electrical compatibility range");
+            }
+        }
+    }
+
+    public record Substation(
+            String sectionId,
+            SupplyType supplyType,
+            double nominalVoltageV,
+            double acFrequencyHz,
+            double internalResistanceOhms,
+            double currentLimitA,
+            double regenerativeAbsorptionKw,
+            double maximumVoltageMultiplier
+    ) {
+        public Substation {
+            if (sectionId == null || sectionId.isBlank()) {
+                throw new IllegalArgumentException("Electrical section id must not be blank");
+            }
+            Objects.requireNonNull(supplyType, "supplyType");
+            if (!positive(nominalVoltageV) || !nonNegative(acFrequencyHz)
+                    || !nonNegative(internalResistanceOhms) || !positive(currentLimitA)
+                    || !nonNegative(regenerativeAbsorptionKw)
+                    || !Double.isFinite(maximumVoltageMultiplier) || maximumVoltageMultiplier < 1.0) {
+                throw new IllegalArgumentException("Invalid substation electrical parameters");
+            }
+            if (supplyType == SupplyType.AC && acFrequencyHz <= 0) {
+                throw new IllegalArgumentException("AC substations require a positive frequency");
+            }
+        }
+    }
+
+    /** Positive traction power draws energy; positive regenerative power returns it. */
+    public record VehicleDemand(String vehicleId, double tractionPowerKw, double regenerativePowerKw) {
+        public VehicleDemand {
+            if (vehicleId == null || vehicleId.isBlank()
+                    || !nonNegative(tractionPowerKw) || !nonNegative(regenerativePowerKw)) {
+                throw new IllegalArgumentException("Invalid vehicle electrical demand");
+            }
+        }
+    }
+
+    public record SectionState(String sectionId, double voltageV, double netCurrentA,
+                               double tractionPowerKw, double regenerativePowerKw,
+                               boolean currentLimited, boolean voltageLimited) {
+    }
+
+    public record VehicleState(boolean supplyCompatible, boolean sivAvailable,
+                               boolean tractionAvailable, boolean regenerativeBrakingAvailable,
+                               double tractionPowerFactor) {
+    }
+
+    private ElectricalSystemModel() {
+    }
+
+    /**
+     * Solves a section-wide balance. Regeneration is shared with traction loads
+     * before the substation is asked to absorb surplus energy. No world/chunk
+     * access occurs in this calculation.
+     */
+    public static SectionState solve(Substation substation, List<VehicleDemand> demands) {
+        Objects.requireNonNull(substation, "substation");
+        Objects.requireNonNull(demands, "demands");
+        double tractionKw = demands.stream().mapToDouble(VehicleDemand::tractionPowerKw).sum();
+        double regenKw = demands.stream().mapToDouble(VehicleDemand::regenerativePowerKw).sum();
+        double netKw = tractionKw - regenKw;
+        double voltage;
+        double current;
+        boolean currentLimited = false;
+        boolean voltageLimited = false;
+
+        if (netKw >= 0) {
+            double requestedCurrent = solveLoadCurrent(substation.nominalVoltageV(),
+                    substation.internalResistanceOhms(), netKw * 1000.0);
+            current = Math.min(requestedCurrent, substation.currentLimitA());
+            currentLimited = requestedCurrent > substation.currentLimitA();
+            voltage = substation.nominalVoltageV()
+                    - current * substation.internalResistanceOhms();
+            voltage = Math.max(0, voltage);
+        } else {
+            double surplusKw = -netKw;
+            double absorbedKw = Math.min(surplusKw, substation.regenerativeAbsorptionKw());
+            double unabsorbedKw = surplusKw - absorbedKw;
+            current = -unabsorbedKw * 1000.0 / substation.nominalVoltageV();
+            voltage = substation.nominalVoltageV()
+                    - current * substation.internalResistanceOhms();
+            double maximumVoltage = substation.nominalVoltageV() * substation.maximumVoltageMultiplier();
+            voltageLimited = voltage > maximumVoltage;
+            voltage = Math.min(voltage, maximumVoltage);
+        }
+
+        return new SectionState(substation.sectionId(), voltage, current,
+                tractionKw, regenKw, currentLimited, voltageLimited);
+    }
+
+    public static VehicleState evaluate(Substation substation, SectionState section,
+                                        VehicleCompatibility compatibility) {
+        Objects.requireNonNull(substation, "substation");
+        Objects.requireNonNull(section, "section");
+        Objects.requireNonNull(compatibility, "compatibility");
+        boolean supplyMatch = substation.supplyType() == compatibility.supplyType()
+                && (substation.supplyType() != SupplyType.AC
+                || inRange(substation.acFrequencyHz(), compatibility.minimumAcFrequencyHz(),
+                        compatibility.maximumAcFrequencyHz()));
+        boolean voltageCompatible = section.voltageV() >= compatibility.minimumVoltageV()
+                && section.voltageV() <= compatibility.maximumVoltageV();
+        boolean compatible = supplyMatch && voltageCompatible;
+        boolean siv = compatible && section.voltageV() >= compatibility.sivMinimumVoltageV();
+        boolean traction = siv && section.voltageV() >= compatibility.tractionMinimumVoltageV();
+        boolean regen = traction && section.voltageV() < compatibility.regenerationCutoutVoltageV();
+        double factor = traction
+                ? Math.max(0, Math.min(1, section.voltageV() / substation.nominalVoltageV()))
+                : 0;
+        return new VehicleState(compatible, siv, traction, regen, factor);
+    }
+
+    private static double solveLoadCurrent(double voltage, double resistance, double powerW) {
+        if (powerW <= 0) return 0;
+        if (resistance <= 1.0e-12) return powerW / voltage;
+        double discriminant = voltage * voltage - 4.0 * resistance * powerW;
+        if (discriminant <= 0) return voltage / (2.0 * resistance);
+        return (voltage - Math.sqrt(discriminant)) / (2.0 * resistance);
+    }
+
+    private static boolean inRange(double value, double minimum, double maximum) {
+        return value >= minimum && value <= maximum;
+    }
+
+    private static boolean positive(double value) {
+        return Double.isFinite(value) && value > 0;
+    }
+
+    private static boolean nonNegative(double value) {
+        return Double.isFinite(value) && value >= 0;
+    }
+}

@@ -1,0 +1,58 @@
+package dev.oyama.mtr4physics.physics;
+
+import org.junit.jupiter.api.Test;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ElectricalSystemModelTest {
+    private static ElectricalSystemModel.Substation dc(double absorptionKw) {
+        return new ElectricalSystemModel.Substation("section-a",
+                ElectricalSystemModel.SupplyType.DC, 1500, 0,
+                0.02, 1200, absorptionKw, 1.15);
+    }
+
+    @Test void tractionLoadCausesVoltageDrop() {
+        var state = ElectricalSystemModel.solve(dc(0),
+                List.of(new ElectricalSystemModel.VehicleDemand("train-a", 500, 0)));
+        assertTrue(state.voltageV() < 1500);
+        assertTrue(state.netCurrentA() > 0);
+    }
+
+    @Test void regenerationCanSupplyAnotherTrain() {
+        var state = ElectricalSystemModel.solve(dc(0), List.of(
+                new ElectricalSystemModel.VehicleDemand("train-a", 0, 300),
+                new ElectricalSystemModel.VehicleDemand("train-b", 250, 0)));
+        assertTrue(state.voltageV() >= 1500);
+        assertTrue(state.netCurrentA() <= 0);
+    }
+
+    @Test void substationAbsorbsRegenerationBeforeVoltageRises() {
+        var state = ElectricalSystemModel.solve(dc(500),
+                List.of(new ElectricalSystemModel.VehicleDemand("train-a", 0, 300)));
+        assertEquals(1500, state.voltageV(), 1.0e-9);
+        assertEquals(0, state.netCurrentA(), 1.0e-9);
+    }
+
+    @Test void acFrequencyMustMatchVehicle() {
+        var substation = new ElectricalSystemModel.Substation("ac",
+                ElectricalSystemModel.SupplyType.AC, 25000, 50,
+                0.01, 1000, 0, 1.2);
+        var section = ElectricalSystemModel.solve(substation, List.of());
+        var compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.AC, 20000, 27000,
+                49, 51, 18000, 19000, 26000);
+        assertTrue(ElectricalSystemModel.evaluate(substation, section, compatibility).supplyCompatible());
+    }
+
+    @Test void regenerationIsCutOutAboveThresholdWithoutSivFailure() {
+        var substation = dc(0);
+        var section = ElectricalSystemModel.solve(substation,
+                List.of(new ElectricalSystemModel.VehicleDemand("train-a", 0, 500)));
+        var compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 900, 1800,
+                0, 0, 800, 850, 1520);
+        var state = ElectricalSystemModel.evaluate(substation, section, compatibility);
+        assertTrue(state.sivAvailable());
+        assertFalse(state.regenerativeBrakingAvailable());
+    }
+}
