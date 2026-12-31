@@ -42,11 +42,19 @@ switch/frog topology or a measured joint profile.
 
 ### Flange / curve squeal
 
-The renderer estimates lateral creepage from speed and route curvature, then
-gates a friction-induced stick-slip excitation by creepage, friction coefficient
-and normal load. Several wheel-mode resonators shape the resulting sound. This
-is a reduced-order transient model; a predictive squeal stability analysis
-would require measured wheel modes and a calibrated falling-friction law.
+The flange channel is calibrated qualitatively against the supplied 3.47 s
+tunnel reference recording. Its strongest audible energy is concentrated in a
+broad low-mid metallic friction band around 200-300 Hz, with weaker higher
+structural modes. The earlier high-pitched partial oscillator bank was removed.
+The current renderer uses irregular friction-force variation to excite a set
+of low-Q wheel/rail contact resonators (approximately 200 Hz to 1.9 kHz);
+modal frequencies drift modestly with wheel speed and creepage. Upper modes are
+attenuated so they do not dominate as a mosquito-like whistle.
+
+This is still a reduced-order approximation. A predictive squeal model needs
+measured wheel/rail contact modes, rail-side transfer functions, a calibrated
+falling-friction law and tunnel impulse response. The supplied recording is a
+qualitative spectral reference, not a calibrated isolated source measurement.
 
 ### Compressor
 
