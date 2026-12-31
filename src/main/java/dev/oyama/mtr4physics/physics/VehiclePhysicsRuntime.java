@@ -136,12 +136,21 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    /**
+     * MTR 4.0.5 Vehicle is a Transport-Simulation-Core data object, not a
+     * Minecraft entity. Its dimension is owned by the Simulator in its
+     * inherited Data reference; there is no Minecraft "world" field.
+     */
     private static String safeDimension(Object vehicle) {
         try {
-            Object world = read(vehicle, "world");
-            return String.valueOf(invoke(invoke(world, "getRegistryKey"), "getValue"));
+            Object data = read(vehicle, "data");
+            Object dimension = read(data, "dimension");
+            if (dimension == null) return null;
+            String value = String.valueOf(dimension).trim();
+            if (value.isEmpty() || "null".equals(value)) return null;
+            return value.indexOf('/') >= 0 ? value.replace('/', ':') : value;
         } catch (ReflectiveOperationException | RuntimeException exception) {
-            return "UNKNOWN";
+            return null;
         }
     }
 
@@ -533,7 +542,14 @@ public final class VehiclePhysicsRuntime {
     private static ElectricalSystemModel.Substation resolveSubstation(
             Object vehicle, Object vehicleExtraData, double progress, long sidingId) {
         try {
-            String dimension = String.valueOf(invoke(invoke(read(vehicle, "world"), "getRegistryKey"), "getValue"));
+            String dimension = safeDimension(vehicle);
+            if (dimension == null) {
+                electricalDiagnostic(Long.toString(((Number) read(vehicle, "id")).longValue()),
+                        "Traction startup rejected: vehicle={} reason=VEHICLE_DIMENSION_UNAVAILABLE dataType={}",
+                        Long.toString(((Number) read(vehicle, "id")).longValue()),
+                        read(vehicle, "data") == null ? "null" : read(vehicle, "data").getClass().getName());
+                return null;
+            }
             String sectionId = resolveElectricalSection(vehicleExtraData, progress, sidingId);
             if (sectionId != null && !sectionId.isBlank()) {
                 ElectricalSystemModel.Substation mapped = WorldPhysicsSettingsManager
@@ -552,8 +568,8 @@ public final class VehiclePhysicsRuntime {
 
     private static ElectricalSystemModel.Substation nearestSubstation(Object vehicle, double progress) {
         try {
-            Object world = read(vehicle, "world");
-            String dimension = String.valueOf(invoke(invoke(world, "getRegistryKey"), "getValue"));
+            String dimension = safeDimension(vehicle);
+            if (dimension == null) return null;
             Object pos = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
             double x = ((Number) read(pos, "x")).doubleValue(), z = ((Number) read(pos, "z")).doubleValue();
             return WorldPhysicsSettingsManager.getSubstations().values().stream()
