@@ -57,6 +57,12 @@ public final class SoundEventModel {
         return new Intensities(rail, compressor, exhaust, suspension, stop, flange);
     }
 
+    /** Linear rail-joint pitch: 0x at 0 km/h and 1x at 40 km/h, unbounded above. */
+    public static double railJointPitch(double speedMps) {
+        if (!Double.isFinite(speedMps) || speedMps <= 0) return 0;
+        return speedMps * 3.6 / 40.0;
+    }
+
     private static double clamp(double value) {
         return Math.max(0, Math.min(1, value));
     }
