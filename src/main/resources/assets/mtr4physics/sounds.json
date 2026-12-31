@@ -27,6 +27,12 @@
       }
     ]
   },
+  "manual/compressor_01": {
+    "sounds": [{ "name": "mtr4physics:manual/compressor_01" }]
+  },
+  "manual/compressor_02": {
+    "sounds": [{ "name": "mtr4physics:manual/compressor_02" }]
+  },
   "manual/brake_air_01": {
     "sounds": [
       {
