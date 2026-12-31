@@ -1,2 +1,3 @@
-# Downloaded research recordings are kept local and are not committed.
+# Downloaded research recordings and local analysis outputs are not committed.
 reference-audio/
+reference-audio-download.log
