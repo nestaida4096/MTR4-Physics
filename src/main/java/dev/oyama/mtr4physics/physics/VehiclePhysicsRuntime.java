@@ -701,12 +701,12 @@ public final class VehiclePhysicsRuntime {
                 try { vehicleCars = read(extra, field); break; }
                 catch (ReflectiveOperationException ignored) { }
             }
-            if (!(vehicleCars instanceof List<?> list)) {
+            if (!(vehicleCars instanceof List<?>)) {
                 try { vehicleCars = read(vehicle, "vehicleCars"); }
                 catch (ReflectiveOperationException ignored) { }
-                if (vehicleCars instanceof List<?> fallback) list = fallback;
             }
-            if (vehicleCars instanceof List<?> list && compressorIndex < list.size()) {
+            List<?> list = vehicleCars instanceof List<?> value ? value : List.of();
+            if (compressorIndex < list.size()) {
                 Object position = findMethod(vehicle.getClass(), "getPosition", 2)
                         .invoke(vehicle, progress, list.get(compressorIndex));
                 if (position != null) return new double[]{
