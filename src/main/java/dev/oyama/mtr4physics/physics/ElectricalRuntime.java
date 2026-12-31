@@ -59,9 +59,27 @@ public final class ElectricalRuntime {
             selectedCompatibilityId = fallbackCompatibilityId;
             compatibility = configuredCompatibility.get(selectedCompatibilityId);
         }
-        if (substation == null || compatibility == null) {
+        if (substation == null) {
             setUnavailable(vehicleId);
             return unavailable();
+        }
+        // A newly configured train must be observable and electrically testable
+        // before an explicit compatibility profile has been entered in the GUI.
+        // Use the connected supply's own nominal characteristics as a conservative
+        // bootstrap profile; an explicit vehicle profile always takes precedence.
+        if (compatibility == null) {
+            double nominal = substation.nominalVoltageV();
+            double minimum = Math.max(1.0, nominal * 0.50);
+            double maximum = Math.max(minimum, nominal * substation.maximumVoltageMultiplier());
+            double frequency = substation.supplyType() == ElectricalSystemModel.SupplyType.AC
+                    ? substation.acFrequencyHz() : 0.0;
+            compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                    substation.supplyType(), minimum, maximum,
+                    frequency, frequency, minimum, minimum, maximum);
+            selectedCompatibilityId = "auto:" + substation.sectionId();
+            MTR4Physics.LOGGER.info(
+                    "Using automatic electrical compatibility: vehicle={} section={} type={} nominalVoltage={}V",
+                    vehicleId, sectionId, substation.supplyType(), nominal);
         }
 
         String previousSection = VEHICLE_SECTIONS.put(vehicleId, sectionId);
@@ -106,7 +124,21 @@ public final class ElectricalRuntime {
             var section = ElectricalSystemModel.solve(substation, new ArrayList<>(demands));
             SECTIONS.put(sectionId, section);
             for (var demand : demands) {
-                var compatibility = compatibilities.get(COMPATIBILITY_IDS.get(demand.vehicleId()));
+                String compatibilityId = COMPATIBILITY_IDS.get(demand.vehicleId());
+                var compatibility = compatibilities.get(compatibilityId);
+                if (compatibility == null && compatibilityId != null && compatibilityId.startsWith("auto:")) {
+                    var connectedSupply = VEHICLE_SUPPLIES.get(demand.vehicleId());
+                    if (connectedSupply != null) {
+                        double nominal = connectedSupply.nominalVoltageV();
+                        double minimum = Math.max(1.0, nominal * 0.50);
+                        double maximum = Math.max(minimum, nominal * connectedSupply.maximumVoltageMultiplier());
+                        double frequency = connectedSupply.supplyType() == ElectricalSystemModel.SupplyType.AC
+                                ? connectedSupply.acFrequencyHz() : 0.0;
+                        compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                                connectedSupply.supplyType(), minimum, maximum,
+                                frequency, frequency, minimum, minimum, maximum);
+                    }
+                }
                 if (compatibility == null) {
                     STATES.put(demand.vehicleId(), unavailable());
                     continue;
