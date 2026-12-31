@@ -98,7 +98,10 @@ public final class PhysicsNetworking {
                     if (sectionId.isBlank()) {
                         WorldPhysicsSettingsManager.unbindRailSection(railKey);
                     } else {
-                        if (!WorldPhysicsSettingsManager.getSubstations().containsKey(sectionId)) {
+                        boolean configuredSubstation = WorldPhysicsSettingsManager.getSubstations().containsKey(sectionId);
+                        boolean externalSupply = !configuredSubstation
+                                && dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.resolve(sectionId).isPresent();
+                        if (!configuredSubstation && !externalSupply) {
                             MTR4Physics.LOGGER.warn("Rejected rail binding to unknown electrical section {}", sectionId);
                             return;
                         }
