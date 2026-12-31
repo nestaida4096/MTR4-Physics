@@ -46,6 +46,11 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
         int left = Math.max(12, width / 2 - 205);
         int top = 55;
         int colWidth = 190;
+        addChild(new ClickableWidget(new ButtonWidgetExtension(left + 205, 30, 190, 20, ignored ->
+                MinecraftClient.getInstance().openScreen(new Screen(new RailSectionMappingScreen(previous)))) {{
+            setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Manage rail section mappings").data));
+        }}));
+
         for (int i = 0; i < fields.length; i++) {
             int col = i % 2;
             int row = i / 2;
