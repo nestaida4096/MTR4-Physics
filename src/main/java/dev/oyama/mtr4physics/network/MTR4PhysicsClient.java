@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Client cache; the server remains the source of truth. */
 public final class MTR4PhysicsClient implements ClientModInitializer {
+    private static int electricalReceiveDiagnostics;
     private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
     private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
     private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
@@ -131,6 +132,11 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                         cylinder, siv, traction, regen, electricalData, pneumaticData));
             }
             client.execute(() -> {
+                if (++electricalReceiveDiagnostics >= 20) {
+                    electricalReceiveDiagnostics = 0;
+                    MTR4Physics.LOGGER.info(
+                            "Electrical telemetry packet received: snapshots={}", snapshots.size());
+                }
                 SIV_AVAILABLE.clear();
                 dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
                 for (var snapshot : snapshots) {
