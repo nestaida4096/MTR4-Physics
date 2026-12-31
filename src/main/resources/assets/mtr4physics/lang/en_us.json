@@ -29,5 +29,6 @@
   "mtr4physics.gui.valve_discharge": "Valve discharge coefficient (0–1)",
   "mtr4physics.gui.compressor_rpm": "Compressor speed (rpm)",
   "mtr4physics.gui.compressor_load": "Compressor nominal load (0–1)",
-  "mtr4physics.gui.electrical_settings": "Electrical supply settings"
+  "mtr4physics.gui.electrical_settings": "Electrical supply settings",
+  "block.mtr4physics.substation": "Electrical Substation"
 }
