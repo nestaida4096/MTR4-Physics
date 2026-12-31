@@ -103,8 +103,8 @@ public final class VehiclePhysicsRuntime {
                 }
             }
 
-            boolean regenerationAvailable = electricalState != null
-                    && electricalState.regenerativeBrakingAvailable();
+            boolean regenerationAvailable = electricalState == null
+                    || electricalState.regenerativeBrakingAvailable();
             double effectiveBrakeScale = brakeScale;
             if (powerLevel < 0 && powerLevel > -8) {
                 BrakeTransitionModel.Output brakeBlend = BrakeTransitionModel.advance(
