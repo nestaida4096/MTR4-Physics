@@ -8,7 +8,8 @@
   ],
   "client": [
     "client.SidingScreenMixin",
-    "client.VehicleLateralMotionMixin"
+    "client.VehicleLateralMotionMixin",
+    "client.SivLightingMixin"
   ],
   "injectors": {
     "defaultRequire": 1
