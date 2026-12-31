@@ -220,6 +220,7 @@ public final class VehiclePhysicsRuntime {
      */
     private static String resolveElectricalSection(Object vehicleExtraData, double railProgress, long sidingId) {
         Map<String, String> bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
+        String sidingDefault = bindings.get("siding:" + sidingId);
         Object pathObject;
         try {
             pathObject = read(vehicleExtraData, "immutablePath");
@@ -227,12 +228,13 @@ public final class VehiclePhysicsRuntime {
                 for (Object pathData : path) {
                     double start = ((Number) invoke(pathData, "getStartDistance")).doubleValue();
                     double end = ((Number) invoke(pathData, "getEndDistance")).doubleValue();
-                    if (railProgress >= start && railProgress <= end) {
+                    if (railProgress >= start && (railProgress < end || pathData == ((java.util.List<?>) pathObject).get(((java.util.List<?>) pathObject).size() - 1) && railProgress <= end)) {
                         boolean reverse = Boolean.TRUE.equals(read(pathData, "reversePositions"));
                         String hexId = String.valueOf(invoke(pathData, "getHexId", boolean.class, reverse));
-                        String section = bindings.get("rail:" + hexId);
-                        if (section != null && !section.isBlank()) return section;
-                        break;
+                        String railKey = "rail:" + hexId;
+                        String explicit = bindings.get(railKey);
+                        if (explicit != null && !explicit.isBlank()) return explicit;
+                        return WorldPhysicsSettingsManager.getOrBindRailSection(railKey, sidingDefault);
                     }
                 }
             }
@@ -240,7 +242,7 @@ public final class VehiclePhysicsRuntime {
             // PathData can be temporarily unavailable while a vehicle is being rebuilt.
             // Keep the stable siding fallback so electrical control does not flicker.
         }
-        return bindings.get("siding:" + sidingId);
+        return sidingDefault;
     }
 
     public static SoundEventModel.Intensities latestGeneratedSound(Object vehicle) {
