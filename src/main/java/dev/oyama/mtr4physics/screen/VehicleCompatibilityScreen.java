@@ -46,7 +46,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         ButtonWidgetExtension load = new ButtonWidgetExtension(left, top + 7 * 42, 150, 20, ignored -> loadNext());
         load.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Load next saved").data));
         addChild(new ClickableWidget(load));
-        ButtonWidgetExtension delete = new ButtonWidgetExtension(left + 170, top + 7 * 42, 150, 20, ignored -> {
+        ButtonWidgetExtension delete = new ButtonWidgetExtension(left + 220, top + 7 * 42, 100, 20, ignored -> {
             String id = fields[0].getText2().trim();
             if (!id.isEmpty()) MTR4PhysicsClient.deleteVehicleCompatibility(id);
         });
@@ -59,6 +59,14 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
                 MinecraftClient.getInstance().openScreen(new Screen(previous)));
         back.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Back").data));
         addChild(new ClickableWidget(back));
+    }
+
+    private void useDetectedId() {
+        java.util.List<String> ids = MTR4PhysicsClient.detectedVehicleIds();
+        if (ids.isEmpty()) return;
+        String current = fields[0].getText2().trim();
+        int index = ids.indexOf(current);
+        fields[0].setText2(ids.get((index + 1) % ids.size()));
     }
 
     private void loadNext() {

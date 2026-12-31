@@ -118,6 +118,11 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
 
     public static Map<String, String> railBindings() { return RAIL_BINDINGS; }
     public static Map<String, ElectricalSystemModel.VehicleCompatibility> vehicleProfiles() { return VEHICLE_PROFILES; }
+    public static List<String> detectedVehicleIds() {
+        return dev.oyama.mtr4physics.physics.VehicleTelemetryApi.getAllLatest().stream()
+                .map(dev.oyama.mtr4physics.physics.VehicleTelemetryApi.Snapshot::vehicleId)
+                .distinct().sorted().toList();
+    }
     public static void requestVehicleProfiles() {
         if (ClientPlayNetworking.canSend(PhysicsNetworking.VEHICLE_COMPATIBILITY_REQUEST))
             ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_REQUEST, PacketByteBufs.create());
