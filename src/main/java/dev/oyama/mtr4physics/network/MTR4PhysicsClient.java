@@ -121,6 +121,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             }
             client.execute(() -> {
                 SIV_AVAILABLE.clear();
+                dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
                 for (var snapshot : snapshots) {
                     long id = Long.parseLong(snapshot.vehicleId());
                     SIV_AVAILABLE.put(id, snapshot.sivAvailable());
