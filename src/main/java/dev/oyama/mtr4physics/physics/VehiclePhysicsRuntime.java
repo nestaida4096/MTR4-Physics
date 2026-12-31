@@ -108,10 +108,21 @@ public final class VehiclePhysicsRuntime {
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                 }
                 if (powerLevel > 0) {
-                    // Brownout reduces available motor torque continuously instead of
-                    // behaving as an all-or-nothing contactor at the minimum voltage.
-                    tractionScale = electricalState.tractionAvailable()
-                            ? tractionScale * electricalState.tractionPowerFactor() : 0;
+                    // A missing/incompatible supply is a hard traction interlock, not
+                    // merely a zero torque multiplier. Clear MTR's own power notch too,
+                    // otherwise its native vehicle update can still apply traction.
+                    if (!electricalState.tractionAvailable()) {
+                        powerLevel = 0;
+                        tractionScale = 0;
+                        try {
+                            invoke(extra, "setPowerLevel", int.class, 0);
+                        } catch (ReflectiveOperationException exception) {
+                            throw new IllegalStateException("Could not apply electrical traction interlock", exception);
+                        }
+                    } else {
+                        // Brownout reduces available motor torque continuously.
+                        tractionScale *= electricalState.tractionPowerFactor();
+                    }
                 }
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
                     // The transition model below creates the short force gap before air pressure builds.
