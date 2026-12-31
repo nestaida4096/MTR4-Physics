@@ -11,6 +11,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ElectricalRuntime {
     private static final Map<String, Map<String, ElectricalSystemModel.VehicleDemand>> LIVE = new ConcurrentHashMap<>();
     private static final Map<String, String> COMPATIBILITY_IDS = new ConcurrentHashMap<>();
+    private static final Map<String, String> VEHICLE_SECTIONS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> LAST_SEEN = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.VehicleState> STATES = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.SectionState> SECTIONS = new ConcurrentHashMap<>();
 
@@ -28,6 +30,14 @@ public final class ElectricalRuntime {
             return unavailable();
         }
 
+        String previousSection = VEHICLE_SECTIONS.put(vehicleId, sectionId);
+        if (previousSection != null && !previousSection.equals(sectionId)) {
+            Map<String, ElectricalSystemModel.VehicleDemand> previous = LIVE.get(previousSection);
+            if (previous != null) previous.remove(vehicleId);
+        }
+        long now = System.currentTimeMillis();
+        LAST_SEEN.put(vehicleId, now);
+        pruneInactive(now);
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
                 LIVE.computeIfAbsent(sectionId, ignored -> new ConcurrentHashMap<>());
         COMPATIBILITY_IDS.put(vehicleId, compatibilityId);
@@ -52,6 +62,8 @@ public final class ElectricalRuntime {
         LIVE.values().forEach(section -> section.remove(vehicleId));
         STATES.remove(vehicleId);
         COMPATIBILITY_IDS.remove(vehicleId);
+        VEHICLE_SECTIONS.remove(vehicleId);
+        LAST_SEEN.remove(vehicleId);
     }
 
     public static ElectricalSystemModel.VehicleState state(String vehicleId) {
@@ -66,7 +78,15 @@ public final class ElectricalRuntime {
         LIVE.clear();
         STATES.clear();
         COMPATIBILITY_IDS.clear();
+        VEHICLE_SECTIONS.clear();
+        LAST_SEEN.clear();
         SECTIONS.clear();
+    }
+
+    private static void pruneInactive(long now) {
+        LAST_SEEN.forEach((id, last) -> {
+            if (now - last > 2_000 && LAST_SEEN.remove(id, last)) remove(id);
+        });
     }
 
     private static ElectricalSystemModel.VehicleState unavailable() {
