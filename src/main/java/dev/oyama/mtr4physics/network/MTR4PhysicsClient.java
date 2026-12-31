@@ -22,7 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MTR4PhysicsClient implements ClientModInitializer {
     private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
     private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
-    private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
+    private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();\n            RAIL_BINDINGS = Map.of();
+    private static volatile Map<String, String> RAIL_BINDINGS = Map.of();
 
     @Override
     public void onInitializeClient() {
@@ -41,6 +42,12 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                     + "_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
             client.execute(() -> MinecraftClient.getInstance().openScreen(
                     new Screen(new ElectricalSettingsScreen(null, sectionId))));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.RAIL_BINDING_SYNC, (client, handler, buf, responseSender) -> {
+            int count = Math.max(0, Math.min(4096, buf.readVarInt()));
+            java.util.Map<String, String> bindings = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < count; i++) bindings.put(buf.readString(128), buf.readString(128));
+            client.execute(() -> RAIL_BINDINGS = Map.copyOf(bindings));
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ADAPTER_STATUS_SYNC, (client, handler, buf, responseSender) -> {
             int count = Math.max(0, Math.min(128, buf.readVarInt()));
@@ -92,6 +99,14 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                 }
             });
         });
+    }
+
+    public static Map<String, String> railBindings() { return RAIL_BINDINGS; }
+
+    public static void requestRailBindings() {
+        if (ClientPlayNetworking.canSend(PhysicsNetworking.RAIL_BINDING_REQUEST)) {
+            ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_REQUEST, PacketByteBufs.create());
+        }
     }
 
     public static List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> adapterStatuses() {

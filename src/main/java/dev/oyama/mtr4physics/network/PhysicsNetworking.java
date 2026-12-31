@@ -27,6 +27,8 @@ public final class PhysicsNetworking {
     public static final Identifier ELECTRICAL_UPDATE = new Identifier(MTR4Physics.MOD_ID, "electrical_update");
     public static final Identifier ELECTRICAL_SYNC = new Identifier(MTR4Physics.MOD_ID, "electrical_sync");
     public static final Identifier RAIL_BINDING_UPDATE = new Identifier(MTR4Physics.MOD_ID, "rail_binding_update");
+    public static final Identifier RAIL_BINDING_REQUEST = new Identifier(MTR4Physics.MOD_ID, "rail_binding_request");
+    public static final Identifier RAIL_BINDING_SYNC = new Identifier(MTR4Physics.MOD_ID, "rail_binding_sync");
     public static final Identifier ADAPTER_STATUS_REQUEST = new Identifier(MTR4Physics.MOD_ID, "adapter_status_request");
     public static final Identifier ADAPTER_STATUS_SYNC = new Identifier(MTR4Physics.MOD_ID, "adapter_status_sync");
     public static final Identifier SUBSTATION_OPEN = new Identifier(MTR4Physics.MOD_ID, "substation_open");
@@ -77,6 +79,8 @@ public final class PhysicsNetworking {
             long sidingId = buf.readLong();
             server.execute(() -> sendSnapshot(player, sidingId));
         });
+        ServerPlayNetworking.registerGlobalReceiver(RAIL_BINDING_REQUEST, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> sendRailBindings(player)));
         ServerPlayNetworking.registerGlobalReceiver(RAIL_BINDING_UPDATE, (server, player, handler, buf, responseSender) -> {
             String railHexId = buf.readString(128);
             String sectionId = buf.readString(128);
@@ -188,6 +192,17 @@ public final class PhysicsNetworking {
                 }
             });
         });
+    }
+
+    private static void sendRailBindings(ServerPlayerEntity player) {
+        Map<String, String> bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
+        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        out.writeVarInt(Math.min(4096, bindings.size()));
+        bindings.entrySet().stream().limit(4096).forEach(entry -> {
+            out.writeString(entry.getKey(), 128);
+            out.writeString(entry.getValue(), 128);
+        });
+        ServerPlayNetworking.send(player, RAIL_BINDING_SYNC, out);
     }
 
     private static void sendAdapterStatuses(ServerPlayerEntity player) {

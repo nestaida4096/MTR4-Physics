@@ -20,7 +20,7 @@ import org.mtr.mod.screen.MTRScreenBase;
 public final class RailSectionMappingScreen extends MTRScreenBase {
     private final ScreenExtension previous;
     private TextFieldWidgetExtension railHexId;
-    private TextFieldWidgetExtension sectionId;
+    private TextFieldWidgetExtension sectionId;\n    private java.util.List<java.util.Map.Entry<String, String>> existing = java.util.List.of();\n    private int selectedIndex = -1;
 
     public RailSectionMappingScreen(ScreenExtension previous) {
         super(previous);
@@ -29,7 +29,7 @@ public final class RailSectionMappingScreen extends MTRScreenBase {
 
     @Override
     protected void init2() {
-        super.init2();
+        super.init2();\n        MTR4PhysicsClient.requestRailBindings();
         int left = Math.max(12, width / 2 - 160);
         int top = Math.max(65, height / 2 - 70);
         railHexId = new TextFieldWidgetExtension(left, top + 20, 320, 20, 128,
@@ -39,8 +39,9 @@ public final class RailSectionMappingScreen extends MTRScreenBase {
         addChild(new ClickableWidget(railHexId));
         addChild(new ClickableWidget(sectionId));
 
-        addChild(new ClickableWidget(button(left, top + 102, 155, "Save / update", ignored -> save())));
-        addChild(new ClickableWidget(button(left + 165, top + 102, 155, "Remove mapping", ignored -> remove())));
+        addChild(new ClickableWidget(button(left, top + 102, 100, "Load next", ignored -> loadNext())));
+        addChild(new ClickableWidget(button(left + 110, top + 102, 100, "Save / update", ignored -> save())));
+        addChild(new ClickableWidget(button(left + 220, top + 102, 100, "Remove mapping", ignored -> remove())));
         addChild(new ClickableWidget(button(12, height - 30, 90, "Back", ignored ->
                 MinecraftClient.getInstance().openScreen(new Screen(previous)))));
     }
@@ -50,6 +51,16 @@ public final class RailSectionMappingScreen extends MTRScreenBase {
         ButtonWidgetExtension button = new ButtonWidgetExtension(x, y, w, 20, action::accept);
         button.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(label).data));
         return button;
+    }
+
+    private void loadNext() {
+        existing = MTR4PhysicsClient.railBindings().entrySet().stream()
+                .sorted(java.util.Map.Entry.comparingByKey()).toList();
+        if (existing.isEmpty()) { selectedIndex = -1; return; }
+        selectedIndex = (selectedIndex + 1) % existing.size();
+        var entry = existing.get(selectedIndex);
+        railHexId.setText2(entry.getKey().startsWith("rail:") ? entry.getKey().substring(5) : entry.getKey());
+        sectionId.setText2(entry.getValue());
     }
 
     private void save() {
