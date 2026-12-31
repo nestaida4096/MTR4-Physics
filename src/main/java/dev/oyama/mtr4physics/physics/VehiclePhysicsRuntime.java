@@ -73,6 +73,35 @@ public final class VehiclePhysicsRuntime {
 
             double tractionScale = powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 0.0;
             double brakeScale = powerLevel < 0 ? Math.min(1.0, Math.abs(powerLevel) / 7.0) : 0.0;
+
+            // Electrical section membership is an explicit persisted mapping. No
+            // chunk is loaded or queried by this path; an unmapped train is unpowered.
+            ElectricalSystemModel.VehicleState electricalState = null;
+            if (!clientside) {
+                String railSectionKey = "siding:" + sidingId;
+                String sectionId = WorldPhysicsSettingsManager.getRailSectionBindings().get(railSectionKey);
+                String compatibilityId = Long.toString(sidingId);
+                double tractionKw = powerLevel > 0 ? configured.stream()
+                        .filter(CarPhysicsConfig::motorized)
+                        .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * tractionScale).sum() : 0;
+                double regenerativeKw = powerLevel < 0 && powerLevel > -8
+                        ? configured.stream().filter(CarPhysicsConfig::motorized)
+                        .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
+                                * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
+                if (sectionId != null) {
+                    electricalState = ElectricalRuntime.update(compatibilityId, sectionId,
+                            compatibilityId, tractionKw, regenerativeKw);
+                } else {
+                    electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
+                }
+                if (powerLevel > 0 && !electricalState.tractionAvailable()) {
+                    tractionScale = 0;
+                }
+                if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
+                    // Service braking remains pneumatic when regeneration is cut out.
+                    regenerativeKw = 0;
+                }
+            }
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
                 boolean tractionEnabled = powerLevel > 0 && car.motorized();
