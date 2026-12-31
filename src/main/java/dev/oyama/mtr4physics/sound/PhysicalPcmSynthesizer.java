@@ -273,16 +273,22 @@ public final class PhysicalPcmSynthesizer {
                     // Transmitted primary/secondary suspension acceleration drives the
                     // structural modes directly. The acceleration normalization keeps the
                     // 400-600 Hz body/bogie resonances audible without adding broadband hiss.
-                    double structuralAcceleration=bogieA*.12+bodyA*.35;
+                    double structuralAcceleration=bogieA*1.8+bodyA*3.2;
                     double modalInput=bodyInput*.32+roughnessDrive*.24+structuralAcceleration;
+                    // Rail/fastener impacts also excite higher structural modes through the
+                    // transmitted track velocity. This remains tied to spatial track input,
+                    // rather than injecting an unrelated broadband noise source.
+                    double structuralInput=trackV*1.35+bogieA*1.25+bodyA*2.1;
                     double response=0;
                     double[] modeBase={18+speedNorm*5,31+speedNorm*8,54+speedNorm*9,
                             118+speedNorm*14,441+speedNorm*18,528+speedNorm*22,592+speedNorm*25};
                     for(int k=0;k<suspensionModes.length;k++){
                         suspensionModes[k].retune(modeBase[k]+Math.min(24,Math.abs(bogieA)*.012
                                 +Math.abs(bodyA)*.018));
-                        double modeWeight=k<2?.72:(k<4?.68:.82);
-                        response+=modeWeight*suspensionModes[k].step(modalInput/(1.0+k*.28));
+                        double modeWeight=k<2?.72:(k<4?.68:1.05);
+                        double modeInput=k<4?modalInput/(1.0+k*.28)
+                                :modalInput*.22+structuralInput;
+                        response+=modeWeight*suspensionModes[k].step(modeInput);
                     }
                     v=.62*response+.24*(bogieA*.018+bodyA*.055);
                 }
