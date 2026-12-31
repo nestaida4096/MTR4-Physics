@@ -107,16 +107,20 @@ public final class VehiclePhysicsRuntime {
                 }
             }
 
-            boolean regenerationAvailable = electricalState == null
-                    || electricalState.regenerativeBrakingAvailable();
+            boolean regenerationAvailable = electricalState != null
+                    && electricalState.regenerativeBrakingAvailable();
             double effectiveBrakeScale = brakeScale;
+            double regenerativeDeceleration = 0;
             if (powerLevel < 0 && powerLevel > -8) {
                 BrakeTransitionModel.Output brakeBlend = BrakeTransitionModel.advance(
                         runtimeState.brakeTransitionState, brakeScale, regenerationAvailable,
                         0.35, elapsedMillis / 1000.0);
-                // During cut-out, total brake force briefly drops before pneumatic
-                // pressure catches up. This is the intended longitudinal impulse.
-                effectiveBrakeScale = brakeBlend.totalBrakeFraction();
+                // Electrical braking vanishes immediately at cut-out. Pneumatic
+                // pressure then rises over 350 ms, creating a measurable deceleration dip.
+                effectiveBrakeScale = brakeBlend.pneumaticFraction();
+                regenerativeDeceleration = BrakeModel.brakingDecelerationMps2(
+                        configured, BrakeModel.Calibration.provisionalDefault())
+                        * brakeBlend.regenerativeFraction();
             } else {
                 BrakeTransitionModel.advance(runtimeState.brakeTransitionState, 0,
                         regenerationAvailable, 0.35, elapsedMillis / 1000.0);
@@ -138,7 +142,7 @@ public final class VehiclePhysicsRuntime {
             double grade = estimateGradeSlope(vehicle, railProgress, 4.0);
             double acceleration = TrainPhysics.accelerationWithGradeAndNotches(
                     effective, speedMps, 1.0, 1.0, grade, accelerationLimit,
-                    BrakeModel.Calibration.provisionalDefault());
+                    BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
 
             double dt = elapsedMillis / 1000.0;
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
