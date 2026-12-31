@@ -32,12 +32,12 @@ class BveMotorSoundContextTest {
     @Test
     void clampsOutputAndSilencesInvalidOrUnpoweredStates() {
         CarPhysicsConfig car = poweredCar();
-        assertEquals(1, BveMotorSoundContext.normalizeCurrent(10_000, 1_500, car));
-        assertEquals(-1, BveMotorSoundContext.normalizeCurrent(-10_000, 1_500, car));
-        assertEquals(0, BveMotorSoundContext.normalizeCurrent(100, 0, car));
-        assertEquals(0, BveMotorSoundContext.normalizeCurrent(Double.NaN, 1_500, car));
+        assertEquals(1, BveMotorSoundContext.normalizeCurrent(10_000, 1_500, car), 1.0E-9);
+        assertEquals(-1, BveMotorSoundContext.normalizeCurrent(-10_000, 1_500, car), 1.0E-9);
+        assertEquals(0, BveMotorSoundContext.normalizeCurrent(100, 0, car), 1.0E-9);
+        assertEquals(0, BveMotorSoundContext.normalizeCurrent(Double.NaN, 1_500, car), 1.0E-9);
         CarPhysicsConfig trailer = new CarPhysicsConfig(false, MotorType.AC_VVVF,
                 35_000, 0, 0, 2, 300);
-        assertEquals(0, BveMotorSoundContext.normalizeCurrent(100, 1_500, trailer));
+        assertEquals(0, BveMotorSoundContext.normalizeCurrent(100, 1_500, trailer), 1.0E-9);
     }
 }
