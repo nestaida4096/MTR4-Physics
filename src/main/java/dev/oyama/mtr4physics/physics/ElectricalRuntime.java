@@ -152,10 +152,13 @@ public final class ElectricalRuntime {
                         section.currentLimited(), section.voltageLimited());
                 var evaluated = ElectricalSystemModel.evaluate(vehicleSupply, vehicleSection, compatibility);
                 double netVehicleKw = demand.tractionPowerKw() - demand.regenerativePowerKw();
-                double vehicleCurrent = section.voltageV() > 1
-                        ? netVehicleKw * 1000.0 / section.voltageV() : 0;
+                // Publish the voltage at this vehicle's actual position, not the
+                // unattenuated section bus voltage. This keeps HUD/client telemetry
+                // consistent with the voltage used for compatibility and traction.
+                double vehicleCurrent = vehicleSection.voltageV() > 1
+                        ? netVehicleKw * 1000.0 / vehicleSection.voltageV() : 0;
                 TELEMETRY.put(demand.vehicleId(), new ElectricalTelemetry(
-                        section.voltageV(), vehicleCurrent, evaluated.supplyCompatible()));
+                        vehicleSection.voltageV(), vehicleCurrent, evaluated.supplyCompatible()));
                 boolean wasEnabled = REGENERATION_LATCH.getOrDefault(demand.vehicleId(), true);
                 boolean regenEnabled = wasEnabled
                         ? evaluated.regenerativeBrakingAvailable()
