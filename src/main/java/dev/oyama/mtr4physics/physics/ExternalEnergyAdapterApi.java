@@ -52,6 +52,7 @@ public final class ExternalEnergyAdapterApi {
 
     private static final Map<String, Adapter> ADAPTERS = new ConcurrentHashMap<>();
     private static final Map<String, String> LAST_STATUS = new ConcurrentHashMap<>();
+    private static final Map<String, java.util.Set<String>> ACTIVE_SECTIONS = new ConcurrentHashMap<>();
 
     private ExternalEnergyAdapterApi() {}
 
@@ -62,17 +63,20 @@ public final class ExternalEnergyAdapterApi {
         }
         ADAPTERS.put(adapter.id(), adapter);
         LAST_STATUS.put(adapter.id(), "Registered; waiting for supply data");
+        ACTIVE_SECTIONS.put(adapter.id(), ConcurrentHashMap.newKeySet());
     }
 
     public static void unregister(String id) {
         if (id == null) return;
         ADAPTERS.remove(id);
         LAST_STATUS.remove(id);
+        ACTIVE_SECTIONS.remove(id);
     }
 
     public static List<AdapterStatus> getStatuses() {
         return ADAPTERS.values().stream().map(adapter -> new AdapterStatus(adapter.id(),
-                adapter.displayName(), true, 0,
+                adapter.displayName(), true,
+                ACTIVE_SECTIONS.getOrDefault(adapter.id(), java.util.Set.of()).size(),
                 LAST_STATUS.getOrDefault(adapter.id(), "Registered"))).sorted(
                 java.util.Comparator.comparing(AdapterStatus::id)).toList();
     }
@@ -83,13 +87,16 @@ public final class ExternalEnergyAdapterApi {
             try {
                 Optional<SupplySnapshot> snapshot = adapter.supplyForSection(sectionId);
                 if (snapshot != null && snapshot.isPresent()) {
-                    LAST_STATUS.put(adapter.id(), "Active on section " + sectionId);
+                    ACTIVE_SECTIONS.computeIfAbsent(adapter.id(), ignored -> ConcurrentHashMap.newKeySet())
+                            .add(sectionId);
+                    LAST_STATUS.put(adapter.id(), "Active");
                     return Optional.of(snapshot.get().asSubstation(sectionId));
                 }
             } catch (RuntimeException exception) {
                 LAST_STATUS.put(adapter.id(), "Error: " + exception.getClass().getSimpleName());
             }
         }
+        ACTIVE_SECTIONS.values().forEach(sections -> sections.remove(sectionId));
         return Optional.empty();
     }
 
