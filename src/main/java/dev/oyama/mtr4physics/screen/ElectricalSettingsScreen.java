@@ -40,7 +40,8 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
 
     @Override
     protected void init2() {
-        super.init2();\n        if (sidingId == null) MTR4PhysicsClient.requestSubstations();
+        super.init2();
+        if (sidingId == null) MTR4PhysicsClient.requestSubstations();
         String[] defaults = {
                 defaultSectionId, "1500", "50", "0.08", "3000", "500",
                 "1.15", "1000", "2000", "45", "65", "900", "1350", "1620"
