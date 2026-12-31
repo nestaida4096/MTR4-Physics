@@ -96,6 +96,11 @@ public final class VehicleTelemetryApi {
         LATEST.clear();
     }
 
+    /** Clears client-side remote snapshots when a multiplayer session ends. */
+    public static void clearRemote() {
+        LATEST.clear();
+    }
+
     private static boolean finiteNonNegative(double value) {
         return Double.isFinite(value) && value >= 0;
     }
