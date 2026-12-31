@@ -113,6 +113,11 @@ public final class ElectricalRuntime {
         return Map.copyOf(SECTIONS);
     }
 
+    /** Latest server-authoritative per-vehicle electrical states for client lighting sync. */
+    public static Map<String, ElectricalSystemModel.VehicleState> vehicleSnapshots() {
+        return Map.copyOf(STATES);
+    }
+
     public static void clear() {
         LIVE.clear();
         STATES.clear();
