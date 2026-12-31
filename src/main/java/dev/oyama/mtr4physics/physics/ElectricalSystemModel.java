@@ -86,7 +86,14 @@ public final class ElectricalSystemModel {
 
     public record SectionState(String sectionId, double voltageV, double netCurrentA,
                                double tractionPowerKw, double regenerativePowerKw,
-                               boolean currentLimited, boolean voltageLimited) {
+                               boolean currentLimited, boolean voltageLimited,
+                               double unclampedVoltageV) {
+        public SectionState(String sectionId, double voltageV, double netCurrentA,
+                double tractionPowerKw, double regenerativePowerKw,
+                boolean currentLimited, boolean voltageLimited) {
+            this(sectionId, voltageV, netCurrentA, tractionPowerKw, regenerativePowerKw,
+                    currentLimited, voltageLimited, voltageV);
+        }
     }
 
     public record VehicleState(boolean supplyCompatible, boolean sivAvailable,
@@ -140,6 +147,7 @@ public final class ElectricalSystemModel {
         double regenKw = demands.stream().mapToDouble(VehicleDemand::regenerativePowerKw).sum();
         double netKw = tractionKw - regenKw;
         double voltage;
+        double unclampedVoltage;
         double current;
         boolean currentLimited = false;
         boolean voltageLimited = false;
@@ -149,23 +157,23 @@ public final class ElectricalSystemModel {
                     substation.internalResistanceOhms(), netKw * 1000.0);
             current = Math.min(requestedCurrent, substation.currentLimitA());
             currentLimited = requestedCurrent > substation.currentLimitA();
-            voltage = substation.nominalVoltageV()
+            unclampedVoltage = substation.nominalVoltageV()
                     - current * substation.internalResistanceOhms();
-            voltage = Math.max(0, voltage);
+            voltage = Math.max(0, unclampedVoltage);
         } else {
             double surplusKw = -netKw;
             double absorbedKw = Math.min(surplusKw, substation.regenerativeAbsorptionKw());
             double unabsorbedKw = surplusKw - absorbedKw;
             current = -unabsorbedKw * 1000.0 / substation.nominalVoltageV();
-            voltage = substation.nominalVoltageV()
+            unclampedVoltage = substation.nominalVoltageV()
                     - current * substation.internalResistanceOhms();
             double maximumVoltage = substation.nominalVoltageV() * substation.maximumVoltageMultiplier();
-            voltageLimited = voltage > maximumVoltage;
-            voltage = Math.min(voltage, maximumVoltage);
+            voltageLimited = unclampedVoltage > maximumVoltage;
+            voltage = Math.min(unclampedVoltage, maximumVoltage);
         }
 
         return new SectionState(substation.sectionId(), voltage, current,
-                tractionKw, regenKw, currentLimited, voltageLimited);
+                tractionKw, regenKw, currentLimited, voltageLimited, unclampedVoltage);
     }
 
     public static VehicleState evaluate(Substation substation, SectionState section,
@@ -182,8 +190,8 @@ public final class ElectricalSystemModel {
         boolean compatible = supplyMatch && voltageCompatible;
         boolean siv = compatible && section.voltageV() >= compatibility.sivMinimumVoltageV();
         boolean traction = siv && section.voltageV() >= compatibility.tractionMinimumVoltageV();
-        boolean regen = traction && section.voltageV() < compatibility.regenerationCutoutVoltageV()
-                && !section.voltageLimited();
+        boolean regen = traction
+                && section.unclampedVoltageV() < compatibility.regenerationCutoutVoltageV();
         double factor = traction
                 ? Math.max(0, Math.min(1, section.voltageV() / substation.nominalVoltageV()))
                 : 0;

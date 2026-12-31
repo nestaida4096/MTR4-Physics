@@ -154,25 +154,22 @@ public final class ElectricalRuntime {
                     STATES.put(demand.vehicleId(), unavailable());
                     continue;
                 }
-                // Persisted profiles created before the 120% rule may still contain
-                // the former 108% threshold. Their rated voltage is the midpoint of
-                // the configured minimum/maximum operating range, so normalize at
-                // runtime without requiring users to recreate saved profiles.
-                if (compatibilityId == null || !compatibilityId.startsWith("auto:")) {
-                    double ratedVoltage = (compatibility.minimumVoltageV()
-                            + compatibility.maximumVoltageV()) / 2.0;
-                    compatibility = new ElectricalSystemModel.VehicleCompatibility(
-                            compatibility.supplyType(), compatibility.minimumVoltageV(),
-                            compatibility.maximumVoltageV(), compatibility.minimumAcFrequencyHz(),
-                            compatibility.maximumAcFrequencyHz(), compatibility.sivMinimumVoltageV(),
-                            compatibility.tractionMinimumVoltageV(), ratedVoltage * 1.20);
-                }
+                // Cut-out is referenced to the connected supply's rated voltage,
+                // not the midpoint of a user-entered operating range.
+                double regenerationCutoutVoltage = VEHICLE_SUPPLIES
+                        .getOrDefault(demand.vehicleId(), substation).nominalVoltageV() * 1.20;
+                compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                        compatibility.supplyType(), compatibility.minimumVoltageV(),
+                        compatibility.maximumVoltageV(), compatibility.minimumAcFrequencyHz(),
+                        compatibility.maximumAcFrequencyHz(), compatibility.sivMinimumVoltageV(),
+                        compatibility.tractionMinimumVoltageV(), regenerationCutoutVoltage);
                 var vehicleSupply = VEHICLE_SUPPLIES.getOrDefault(demand.vehicleId(), substation);
                 double attenuation = vehicleSupply.nominalVoltageV() / Math.max(1.0, substation.nominalVoltageV());
                 var vehicleSection = new ElectricalSystemModel.SectionState(section.sectionId(),
                         section.voltageV() * attenuation, section.netCurrentA(),
                         section.tractionPowerKw(), section.regenerativePowerKw(),
-                        section.currentLimited(), section.voltageLimited());
+                        section.currentLimited(), section.voltageLimited(),
+                        section.unclampedVoltageV() * attenuation);
                 var evaluated = ElectricalSystemModel.evaluate(vehicleSupply, vehicleSection, compatibility);
                 double netVehicleKw = demand.tractionPowerKw() - demand.regenerativePowerKw();
                 // Publish the voltage at this vehicle's actual position, not the
@@ -187,7 +184,7 @@ public final class ElectricalRuntime {
                 boolean stopped = vehicleSpeed <= 0.05;
                 boolean regenEnabled = (stopped || ElectricalSystemModel.updateRegenerationLatch(
                         wasEnabled, demand.regenerativePowerKw() > 0.001,
-                        vehicleSection.voltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
+                        vehicleSection.unclampedVoltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
                         && evaluated.regenerativeBrakingAvailable();
                 // Reset only the latch at a stop. The electrical compatibility check
                 // still governs whether regeneration can actually be available there.

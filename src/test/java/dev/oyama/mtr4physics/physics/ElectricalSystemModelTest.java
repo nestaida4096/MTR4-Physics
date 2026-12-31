@@ -93,4 +93,21 @@ class ElectricalSystemModelTest {
         assertTrue(ElectricalSystemModel.updateRegenerationLatch(true, false, 2_100, 1_800, 12));
     }
 
+    @Test
+    void regenerativeCutoutUsesUnclampedVoltageAboveRatedThreshold() {
+        var substation = new ElectricalSystemModel.Substation("section-a",
+                ElectricalSystemModel.SupplyType.DC, 1500, 0,
+                1.0, 10_000, 0, 1.15);
+        var section = ElectricalSystemModel.solve(substation,
+                List.of(new ElectricalSystemModel.VehicleDemand("train-a", 0, 1000)));
+        assertEquals(1725, section.voltageV(), 1.0e-9);
+        assertTrue(section.unclampedVoltageV() > 1800);
+        var compatibility = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 900, 1900,
+                0, 0, 800, 850, 1800);
+        assertFalse(ElectricalSystemModel.evaluate(substation, section, compatibility)
+                .regenerativeBrakingAvailable());
+        assertFalse(ElectricalSystemModel.updateRegenerationLatch(
+                true, true, section.unclampedVoltageV(), 1800, 12));
+    }
 }
