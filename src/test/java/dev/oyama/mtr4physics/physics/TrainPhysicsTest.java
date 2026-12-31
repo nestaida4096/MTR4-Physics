@@ -78,6 +78,27 @@ class TrainPhysicsTest {
     }
 
     @Test
+    void downhillGradeAddsCoastingAcceleration() {
+        var cars = List.of(trailer(40_000));
+        double level = TrainPhysics.accelerationWithGradeAndNotches(
+                cars, 10, 0, 0, 0, 0, BrakeModel.Calibration.provisionalDefault());
+        double downhill = TrainPhysics.accelerationWithGradeAndNotches(
+                cars, 10, 0, 0, -0.05, 0, BrakeModel.Calibration.provisionalDefault());
+        assertTrue(downhill > level);
+        assertTrue(downhill > 0);
+    }
+
+    @Test
+    void uphillGradeReducesCoastingAcceleration() {
+        var cars = List.of(trailer(40_000));
+        double level = TrainPhysics.accelerationWithGradeAndNotches(
+                cars, 10, 0, 0, 0, 0, BrakeModel.Calibration.provisionalDefault());
+        double uphill = TrainPhysics.accelerationWithGradeAndNotches(
+                cars, 10, 0, 0, 0.05, 0, BrakeModel.Calibration.provisionalDefault());
+        assertTrue(uphill < level);
+    }
+
+    @Test
     void invalidPhysicalValuesAreRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> new CarPhysicsConfig(true, MotorType.DC_SERIES, -1, 100, 4, 2, 300));

@@ -81,7 +81,7 @@ public final class TrainPhysics {
     }
 
     private static boolean unitInterval(double value) {
-        return Double.isFinite(value) && value >= 0 && value <= 1;
+        return Double.isFinite(value) && value >= 0 && value <= 1.4;
     }
 
     private static void validateCars(List<CarPhysicsConfig> cars) {

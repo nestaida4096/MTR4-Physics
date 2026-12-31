@@ -71,7 +71,7 @@ public final class VehiclePhysicsRuntime {
                 targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
             }
 
-            double tractionScale = powerLevel > 0 ? Math.min(1.0, powerLevel / 5.0) : 0.0;
+            double tractionScale = powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 0.0;
             double brakeScale = powerLevel < 0 ? Math.min(1.0, Math.abs(powerLevel) / 7.0) : 0.0;
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
