@@ -218,6 +218,7 @@ public final class ElectricalRuntime {
         STATES.remove(vehicleId);
         TELEMETRY.remove(vehicleId);
         VehicleTelemetryApi.remove(vehicleId);
+        VehicleStateApi.remove(vehicleId);
         COMPATIBILITY_IDS.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
         VEHICLE_SUPPLIES.remove(vehicleId);
@@ -275,6 +276,7 @@ public final class ElectricalRuntime {
         SECTIONS.clear();
         TELEMETRY.clear();
         VehicleTelemetryApi.clear();
+        VehicleStateApi.clear();
     }
 
     private static ElectricalSystemModel.VehicleState unavailable() {
