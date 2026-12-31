@@ -23,6 +23,7 @@ public final class VehiclePhysicsRuntime {
     private static final Map<Object, RuntimeState> STATES = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<String, Field> FIELD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> UNBOUND_RAILS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private VehiclePhysicsRuntime() {
     }
@@ -238,6 +239,11 @@ public final class VehiclePhysicsRuntime {
                         String railKey = "rail:" + hexId;
                         String explicit = bindings.get(railKey);
                         if (explicit != null && !explicit.isBlank()) return explicit;
+                        if (UNBOUND_RAILS_LOGGED.add(railKey)) {
+                            MTR4Physics.LOGGER.info(
+                                    "Unbound MTR rail detected: {} (siding {} uses fallback section {})",
+                                    railKey, sidingId, sidingDefault);
+                        }
                         return sidingDefault;
                     }
                 }
