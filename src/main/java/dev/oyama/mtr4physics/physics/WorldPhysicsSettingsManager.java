@@ -26,6 +26,15 @@ public final class WorldPhysicsSettingsManager {
         return settings == null ? List.of() : settings.getCars(sidingId);
     }
 
+    public static synchronized Map<String, ElectricalSystemModel.Substation> getSubstations() { return settings == null ? Map.of() : settings.substations(); }
+    public static synchronized Map<String, String> getRailSectionBindings() { return settings == null ? Map.of() : settings.railSectionBindings(); }
+    public static synchronized Map<String, ElectricalSystemModel.VehicleCompatibility> getVehicleCompatibility() { return settings == null ? Map.of() : settings.vehicleCompatibility(); }
+    public static synchronized void putSubstation(ElectricalSystemModel.Substation value) throws IOException { requireWritable(); settings.putSubstation(value); store.save(settings); }
+    public static synchronized void removeSubstation(String id) throws IOException { requireWritable(); settings.removeSubstation(id); store.save(settings); }
+    public static synchronized void bindRailSection(String railKey, String sectionId) throws IOException { requireWritable(); settings.bindRailSection(railKey, sectionId); store.save(settings); }
+    public static synchronized void unbindRailSection(String railKey) throws IOException { requireWritable(); settings.unbindRailSection(railKey); store.save(settings); }
+    public static synchronized void setVehicleCompatibility(String vehicleId, ElectricalSystemModel.VehicleCompatibility value) throws IOException { requireWritable(); settings.setVehicleCompatibility(vehicleId, value); store.save(settings); }
+
     /** Immutable snapshot used to prime client-side prediction when a player joins. */
     public static synchronized Map<String, List<CarPhysicsConfig>> getAllCars() {
         return settings == null ? Map.of() : settings.sidings();
