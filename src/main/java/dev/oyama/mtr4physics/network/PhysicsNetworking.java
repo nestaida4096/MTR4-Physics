@@ -116,22 +116,21 @@ public final class PhysicsNetworking {
 
     private static void broadcastElectricalStates(net.minecraft.server.MinecraftServer server) {
         Map<String, ElectricalSystemModel.VehicleState> states = ElectricalRuntime.vehicleSnapshots();
-        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
         int count = (int) states.keySet().stream().filter(id -> {
             try { Long.parseLong(id); return true; } catch (NumberFormatException ignored) { return false; }
         }).count();
-        out.writeVarInt(count);
-        states.forEach((id, state) -> {
-            try {
-                out.writeLong(Long.parseLong(id));
-                out.writeBoolean(state.sivAvailable());
-            } catch (NumberFormatException ignored) {
-                // Runtime keys must be MTR vehicle IDs; ignore non-MTR test keys.
-            }
-        });
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            PacketByteBuf copy = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.copy(out);
-            ServerPlayNetworking.send(player, ELECTRICAL_SYNC, copy);
+            PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            out.writeVarInt(count);
+            states.forEach((id, state) -> {
+                try {
+                    out.writeLong(Long.parseLong(id));
+                    out.writeBoolean(state.sivAvailable());
+                } catch (NumberFormatException ignored) {
+                    // Runtime keys must be MTR vehicle IDs; ignore non-MTR test keys.
+                }
+            });
+            ServerPlayNetworking.send(player, ELECTRICAL_SYNC, out);
         }
     }
 
