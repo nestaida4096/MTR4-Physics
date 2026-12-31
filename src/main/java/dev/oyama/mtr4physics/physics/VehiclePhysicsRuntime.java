@@ -136,7 +136,17 @@ public final class VehiclePhysicsRuntime {
             // Never use identityHashCode here: the two sides hold different Java objects.
             String runtimeVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             if (configured.isEmpty()) {
-                ElectricalRuntime.remove(runtimeVehicleId);
+                ElectricalRuntime.setUnavailable(runtimeVehicleId);
+                if (!clientside) {
+                    // Publish an explicit unavailable snapshot even when this train
+                    // has no per-car physics profile. Otherwise the client receives
+                    // an empty list and cannot distinguish "no vehicle data" from
+                    // "vehicle has no electrical supply".
+                    VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
+                            runtimeVehicleId, System.currentTimeMillis(),
+                            0, 0, 0, 0, 0,
+                            false, false, false, true, true));
+                }
                 return;
             }
 
