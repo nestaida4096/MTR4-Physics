@@ -12,11 +12,14 @@ class ElectricalSystemModelTest {
     }
 
     @Test
-    void substationVoltageFallsWithDistanceAndStopsOutsideCoverage() {
+    void substationVoltageFallsContinuouslyWithoutDistanceCutoff() {
         assertEquals(1.0, ElectricalSystemModel.proximityVoltageFactor(0), 1.0e-9);
-        assertEquals(0.9, ElectricalSystemModel.proximityVoltageFactor(1_000), 1.0e-9);
+        assertEquals(Math.sqrt(0.8), ElectricalSystemModel.proximityVoltageFactor(1_000), 1.0e-9);
         assertEquals(0.8, ElectricalSystemModel.proximityVoltageFactor(2_000), 1.0e-9);
-        assertEquals(0.0, ElectricalSystemModel.proximityVoltageFactor(2_000.01), 1.0e-9);
+        assertTrue(ElectricalSystemModel.proximityVoltageFactor(2_000.01) > 0);
+        assertTrue(ElectricalSystemModel.proximityVoltageFactor(10_000) > 0);
+        assertTrue(ElectricalSystemModel.proximityVoltageFactor(2_000)
+                > ElectricalSystemModel.proximityVoltageFactor(4_000));
         assertEquals(0.0, ElectricalSystemModel.proximityVoltageFactor(Double.NaN), 1.0e-9);
     }
 
