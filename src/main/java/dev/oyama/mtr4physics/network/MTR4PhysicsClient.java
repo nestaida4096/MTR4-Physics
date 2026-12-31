@@ -53,13 +53,31 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ELECTRICAL_SYNC, (client, handler, buf, responseSender) -> {
             int count = Math.max(0, Math.min(4096, buf.readVarInt()));
-            Map<Long, Boolean> snapshot = new ConcurrentHashMap<>();
+            java.util.ArrayList<dev.oyama.mtr4physics.physics.VehicleTelemetryApi.Snapshot> snapshots = new java.util.ArrayList<>();
             for (int i = 0; i < count; i++) {
-                snapshot.put(buf.readLong(), buf.readBoolean());
+                long id = buf.readLong();
+                boolean siv = buf.readBoolean();
+                boolean traction = buf.readBoolean();
+                boolean regen = buf.readBoolean();
+                double voltage = buf.readDouble();
+                double current = buf.readDouble();
+                double brakePipe = buf.readDouble();
+                double reservoir = buf.readDouble();
+                double cylinder = buf.readDouble();
+                boolean electricalData = buf.readBoolean();
+                boolean pneumaticData = buf.readBoolean();
+                long sampledAt = buf.readLong();
+                snapshots.add(new dev.oyama.mtr4physics.physics.VehicleTelemetryApi.Snapshot(
+                        Long.toString(id), sampledAt, voltage, current, brakePipe, reservoir,
+                        cylinder, siv, traction, regen, electricalData, pneumaticData));
             }
             client.execute(() -> {
                 SIV_AVAILABLE.clear();
-                SIV_AVAILABLE.putAll(snapshot);
+                for (var snapshot : snapshots) {
+                    long id = Long.parseLong(snapshot.vehicleId());
+                    SIV_AVAILABLE.put(id, snapshot.sivAvailable());
+                    dev.oyama.mtr4physics.physics.VehicleTelemetryApi.receiveRemote(snapshot);
+                }
             });
         });
     }
