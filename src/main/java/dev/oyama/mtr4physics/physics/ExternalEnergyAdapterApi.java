@@ -81,6 +81,11 @@ public final class ExternalEnergyAdapterApi {
                 java.util.Comparator.comparing(AdapterStatus::id)).toList();
     }
 
+    /** Returns whether a registered adapter currently supplies the named section. */
+    public static boolean providesSection(String sectionId) {
+        return sectionId != null && !sectionId.isBlank() && resolve(sectionId).isPresent();
+    }
+
     static Optional<ElectricalSystemModel.Substation> resolve(String sectionId) {
         for (Adapter adapter : ADAPTERS.values().stream()
                 .sorted(java.util.Comparator.comparing(Adapter::id)).toList()) {
