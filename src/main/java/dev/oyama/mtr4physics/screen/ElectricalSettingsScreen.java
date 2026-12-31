@@ -21,6 +21,8 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     private TextFieldWidgetExtension voltage, frequency;
     private ButtonWidgetExtension supplyButton;
     private boolean ac;
+    private boolean internalSourceEnabled = true;
+    private ButtonWidgetExtension sourceButton;
     public ElectricalSettingsScreen(ScreenExtension previous, long sidingId) {
         super(previous); this.previous=previous; this.sidingId=sidingId; this.defaultSectionId="traction-"+sidingId;
     }
@@ -41,12 +43,16 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
             MTR4PhysicsClient.requestSubstations();
             supplyButton=button(left,top+98,130,"Supply: DC",ignored->{ac=!ac;typeText();});
             addChild(new ClickableWidget(supplyButton));
-            addChild(new ClickableWidget(button(left+150,top+98,130,"Load saved",ignored->loadSaved())));
-            addChild(new ClickableWidget(button(left,top+132,130,"Save",ignored->save())));
+            sourceButton=button(left+150,top+98,130,"Internal: ON",ignored->{internalSourceEnabled=!internalSourceEnabled;sourceText();});
+            addChild(new ClickableWidget(sourceButton));
+            addChild(new ClickableWidget(button(left,top+132,130,"Load saved",ignored->loadSaved())));
+            addChild(new ClickableWidget(button(left+150,top+132,130,"Save",ignored->save())));
         } else {
             supplyButton=button(left,top+98,130,"Supply: DC",ignored->{ac=!ac;typeText();});
             addChild(new ClickableWidget(supplyButton));
-            addChild(new ClickableWidget(button(left+150,top+98,130,"Save",ignored->save())));
+            sourceButton=button(left+150,top+98,130,"Internal: ON",ignored->{internalSourceEnabled=!internalSourceEnabled;sourceText();});
+            addChild(new ClickableWidget(sourceButton));
+            addChild(new ClickableWidget(button(left,top+132,130,"Save",ignored->save())));
         }
         addChild(new ClickableWidget(button(12,height-30,90,"Back",ignored->MinecraftClient.getInstance().openScreen(new Screen(previous)))));
     }
@@ -55,10 +61,11 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
         b.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(label).data)); return b;
     }
     private void typeText(){supplyButton.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(ac?"Supply: AC":"Supply: DC").data));}
+    private void sourceText(){if(sourceButton!=null)sourceButton.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(internalSourceEnabled?"Internal: ON":"Internal: OFF").data));}
     private void loadSaved(){
         var s=MTR4PhysicsClient.substations().get(defaultSectionId); if(s==null)return;
         voltage.setText2(Double.toString(s.nominalVoltageV())); frequency.setText2(Double.toString(s.acFrequencyHz()));
-        ac=s.supplyType()==ElectricalSystemModel.SupplyType.AC; typeText();
+        ac=s.supplyType()==ElectricalSystemModel.SupplyType.AC; internalSourceEnabled=s.internalSourceEnabled(); typeText(); sourceText();
     }
     private void save(){
         try {
@@ -68,10 +75,10 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                 String[] p=defaultSectionId.split("_"); int x=Integer.parseInt(p[p.length-3]), y=Integer.parseInt(p[p.length-2]), z=Integer.parseInt(p[p.length-1]);
                 String dimension=defaultSectionId.substring("substation_".length(),defaultSectionId.lastIndexOf("_"+x+"_"+y+"_"+z)).replace('_',':');
                 MTR4PhysicsClient.updateSubstation(new ElectricalSystemModel.Substation(defaultSectionId,
-                        ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC,v,hz,0.08,3000,500,1.15,dimension,x,y,z));
+                        ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC,v,hz,0.08,3000,500,1.15,dimension,x,y,z,internalSourceEnabled));
             } else {
                 var type=ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC;
-                MTR4PhysicsClient.updateElectrical(sidingId,new ElectricalSystemModel.Substation(defaultSectionId,type,v,hz,0.08,3000,500,1.15),
+                MTR4PhysicsClient.updateElectrical(sidingId,new ElectricalSystemModel.Substation(defaultSectionId,type,v,hz,0.08,3000,500,1.15,"minecraft:overworld",0,0,0,internalSourceEnabled),
                     new ElectricalSystemModel.VehicleCompatibility(type,v*.75,v*1.25,ac?hz*.9:0,ac?hz*1.1:0,v*.8,v*.85,v*1.08));
             }
             MinecraftClient.getInstance().openScreen(new Screen(previous));
@@ -82,5 +89,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Substation output settings"),left,top-24,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Output voltage (V)"),left,top,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Frequency (Hz; AC only)"),left,top+44,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Internal source: "+(internalSourceEnabled?"enabled":"disabled")),left,top+120,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Current limit controls maximum output power"),left,top+154,0xFFCCCCCC,false,GraphicsHolder.getDefaultLight());
     }
 }
