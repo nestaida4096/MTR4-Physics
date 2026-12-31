@@ -273,11 +273,16 @@ public final class VehiclePhysicsRuntime {
             // Hard server-side interlock: with a positive power command but no
             // electrical traction permission, the commanded notch is preserved
             // while this physics step cannot increase vehicle speed.
-            if (!clientside && powerLevel > 0) {
-                ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(runtimeVehicleId);
-                ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(runtimeVehicleId);
-                boolean supplied = state.tractionAvailable() && measured.available()
-                        && measured.voltageV() > 1.0;
+            if (powerLevel > 0) {
+                boolean supplied;
+                if (clientside) {
+                    supplied = electricalState != null && electricalState.tractionAvailable();
+                } else {
+                    ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(runtimeVehicleId);
+                    ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(runtimeVehicleId);
+                    supplied = state.tractionAvailable() && measured.available()
+                            && measured.voltageV() > 1.0;
+                }
                 if (!supplied) candidateMps = Math.min(candidateMps, speedMps);
             }
 
