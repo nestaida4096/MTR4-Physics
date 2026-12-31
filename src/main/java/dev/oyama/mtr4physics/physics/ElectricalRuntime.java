@@ -37,7 +37,7 @@ public final class ElectricalRuntime {
         var substation = WorldPhysicsSettingsManager.getSubstations().get(sectionId);
         var compatibility = WorldPhysicsSettingsManager.getVehicleCompatibility().get(compatibilityId);
         if (substation == null || compatibility == null) {
-            remove(vehicleId);
+            setUnavailable(vehicleId);
             return unavailable();
         }
 
@@ -103,6 +103,16 @@ public final class ElectricalRuntime {
         VEHICLE_SECTIONS.remove(vehicleId);
         LAST_SEEN.remove(vehicleId);
         REGENERATION_LATCH.remove(vehicleId);
+    }
+
+    /** Mark a configured vehicle electrically dead while retaining that state for client lighting. */
+    public static void setUnavailable(String vehicleId) {
+        LIVE.values().forEach(section -> section.remove(vehicleId));
+        COMPATIBILITY_IDS.remove(vehicleId);
+        VEHICLE_SECTIONS.remove(vehicleId);
+        LAST_SEEN.remove(vehicleId);
+        REGENERATION_LATCH.remove(vehicleId);
+        STATES.put(vehicleId, unavailable());
     }
 
     public static ElectricalSystemModel.VehicleState state(String vehicleId) {
