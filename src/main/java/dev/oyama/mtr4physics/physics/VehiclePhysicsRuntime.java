@@ -24,6 +24,7 @@ public final class VehiclePhysicsRuntime {
     private static final Map<String, Field> FIELD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> UNBOUND_RAILS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Map<String, Long> ELECTRICAL_DIAGNOSTIC_TIMES = new java.util.concurrent.ConcurrentHashMap<>();
 
     private VehiclePhysicsRuntime() {
     }
@@ -86,6 +87,23 @@ public final class VehiclePhysicsRuntime {
                 // Preserve the original startup failure; diagnostics above contain its cause.
             }
             return false;
+        }
+    }
+
+    private static void electricalDiagnostic(String vehicleId, String pattern, Object... args) {
+        long now = System.currentTimeMillis();
+        Long previous = ELECTRICAL_DIAGNOSTIC_TIMES.put(vehicleId, now);
+        if (previous == null || now - previous >= 2_000) {
+            MTR4Physics.LOGGER.info(pattern, args);
+        }
+    }
+
+    private static String safeDimension(Object vehicle) {
+        try {
+            Object world = read(vehicle, "world");
+            return String.valueOf(invoke(invoke(world, "getRegistryKey"), "getValue"));
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            return "UNKNOWN";
         }
     }
 
@@ -154,7 +172,14 @@ public final class VehiclePhysicsRuntime {
             // MTR's serialized vehicle id is stable between server and client instances.
             // Never use identityHashCode here: the two sides hold different Java objects.
             String runtimeVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            electricalDiagnostic(runtimeVehicleId,
+                    "Vehicle electrical trace: vehicle={} side={} siding={} powerLevel={} cars={} progress={} speedMPerMs={}",
+                    runtimeVehicleId, clientside ? "client" : "server", sidingId, powerLevel,
+                    configured.size(), railProgress, speedAtStartMPerMs);
             if (configured.isEmpty()) {
+                electricalDiagnostic(runtimeVehicleId,
+                        "Vehicle electrical trace rejected: vehicle={} reason=NO_CAR_PHYSICS_PROFILE siding={}",
+                        runtimeVehicleId, sidingId);
                 ElectricalRuntime.setUnavailable(runtimeVehicleId);
                 if (!clientside) {
                     // Publish an explicit unavailable snapshot even when this train
@@ -217,6 +242,13 @@ public final class VehiclePhysicsRuntime {
             } else {
                 ElectricalSystemModel.Substation nearby = resolveSubstation(vehicle, extra, railProgress, sidingId);
                 String sectionId = nearby == null ? null : nearby.sectionId();
+                electricalDiagnostic(runtimeVehicleId,
+                        "Vehicle electrical trace resolution: vehicle={} dimension={} siding={} section={} substation={} sourceEnabled={} type={} voltage={}V positionProgress={}",
+                        runtimeVehicleId, safeDimension(vehicle), sidingId, sectionId,
+                        nearby == null ? "NONE" : nearby.sectionId(),
+                        nearby != null && nearby.internalSourceEnabled(),
+                        nearby == null ? "NONE" : nearby.supplyType(),
+                        nearby == null ? 0.0 : nearby.nominalVoltageV(), railProgress);
                 String compatibilityId = Long.toString(sidingId);
                 double tractionScaleForDemand = tractionScale;
                 double tractionKw = powerLevel > 0 ? configured.stream()
@@ -233,7 +265,16 @@ public final class VehiclePhysicsRuntime {
                             ? new ElectricalSystemModel.VehicleState(false, false, false, false, 0)
                             : ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
                                     Long.toString(sidingId), tractionKw, regenerativeKw, supply);
+                    electricalDiagnostic(runtimeVehicleId,
+                            "Vehicle electrical trace demand: vehicle={} section={} supplyValid={} tractionKw={} regenKw={} returnedState={} telemetry={}V/{}A available={}",
+                            runtimeVehicleId, sectionId, supply != null, tractionKw, regenerativeKw,
+                            electricalState, ElectricalRuntime.telemetry(runtimeVehicleId).voltageV(),
+                            ElectricalRuntime.telemetry(runtimeVehicleId).currentA(),
+                            ElectricalRuntime.telemetry(runtimeVehicleId).available());
                 } else {
+                    electricalDiagnostic(runtimeVehicleId,
+                            "Vehicle electrical trace rejected: vehicle={} reason=NO_SUBSTATION_OR_POSITION_RESOLUTION siding={} progress={}",
+                            runtimeVehicleId, sidingId, railProgress);
                     ElectricalRuntime.setUnavailable(runtimeVehicleId);
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                 }
