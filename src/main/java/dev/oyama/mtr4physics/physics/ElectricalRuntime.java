@@ -1,5 +1,6 @@
 package dev.oyama.mtr4physics.physics;
 
+import dev.oyama.mtr4physics.MTR4Physics;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 import java.util.ArrayList;
