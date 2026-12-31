@@ -68,6 +68,17 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         }
     }
 
+    public static void updateRailBinding(String railHexId, String sectionId) {
+        if (!ClientPlayNetworking.canSend(PhysicsNetworking.RAIL_BINDING_UPDATE)) {
+            MTR4Physics.LOGGER.warn("Server does not support rail electrical mapping updates");
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeString(railHexId, 128);
+        buf.writeString(sectionId, 128);
+        ClientPlayNetworking.send(PhysicsNetworking.RAIL_BINDING_UPDATE, buf);
+    }
+
     public static void updateElectrical(long sidingId,
             ElectricalSystemModel.Substation substation,
             ElectricalSystemModel.VehicleCompatibility compatibility) {
