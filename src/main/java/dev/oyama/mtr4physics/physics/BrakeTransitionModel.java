@@ -36,8 +36,8 @@ public final class BrakeTransitionModel {
         if (!state.initialized) {
             state.initialized = true;
             state.previousRegenerationAvailable = regenerationAvailable;
-            state.pneumaticBuildElapsedSeconds = regenerationAvailable ? pneumaticBuildSeconds : 0;
-            state.lastPneumaticFraction = regenerationAvailable ? 0.35 : 1.0;
+            state.pneumaticBuildElapsedSeconds = pneumaticBuildSeconds;
+            state.lastPneumaticFraction = 1.0;
         }
 
         if (state.previousRegenerationAvailable && !regenerationAvailable) {
