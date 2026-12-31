@@ -216,13 +216,20 @@ public final class VehiclePhysicsRuntime {
                         - stiffness / totalMass * runtimeState.lateralState.displacementM()
                         - damping / totalMass * runtimeState.lateralState.velocityMps();
 
+                VehicleTelemetryApi.Snapshot electricalTelemetry =
+                        VehicleTelemetryApi.getLatest(runtimeVehicleId).orElse(null);
+                double lineVoltage = electricalTelemetry != null && electricalTelemetry.electricalDataAvailable()
+                        ? electricalTelemetry.contactLineVoltageV() : 0;
+                double motorCurrent = electricalTelemetry != null && electricalTelemetry.electricalDataAvailable()
+                        ? electricalTelemetry.motorCurrentA() : 0;
                 PhysicalPcmSynthesizer.State physicalAudio = new PhysicalPcmSynthesizer.State(
                         speedForAudio, 0.43, 25.0, brakePa, brakeRate,
                         runtimeState.mainReservoirPressurePa - 101_325.0, compressorFlow,
                         runtimeState.lateralState.displacementM(), runtimeState.lateralState.velocityMps(),
                         lateralAcceleration, curveRadius, totalMass * 9.80665, 0.25,
                         estimateTurnoutFactor(vehicle, railProgress),
-                        configured.stream().map(CarPhysicsConfig::acoustics).toList());
+                        configured.stream().map(CarPhysicsConfig::acoustics).toList(),
+                        lineVoltage, motorCurrent);
                 ClientPcmAudioEngine.tick(physicalAudio, coordinate(vehicle, "x"),
                         coordinate(vehicle, "y"), coordinate(vehicle, "z"), 0.45);
             }
