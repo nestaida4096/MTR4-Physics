@@ -210,7 +210,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeDouble(compatibility.sivMinimumVoltageV());
         buf.writeDouble(compatibility.tractionMinimumVoltageV());
         buf.writeDouble(compatibility.regenerationCutoutVoltageV());
-        ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE, buf);
+        ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE, buf);\n        requestVehicleProfiles();
     }
 
     public static void updateElectrical(long sidingId,

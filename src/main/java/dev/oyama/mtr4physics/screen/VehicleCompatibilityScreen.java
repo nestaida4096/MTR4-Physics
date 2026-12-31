@@ -43,7 +43,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         });
         typeMessage(typeButton[0]);
         addChild(new ClickableWidget(typeButton[0]));
-        ButtonWidgetExtension load = new ButtonWidgetExtension(left + 170, top + 7 * 42, 150, 20, ignored -> loadNext());
+        ButtonWidgetExtension load = new ButtonWidgetExtension(left, top + 7 * 42, 150, 20, ignored -> loadNext());
         load.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Load next saved").data));
         addChild(new ClickableWidget(load));
         ButtonWidgetExtension delete = new ButtonWidgetExtension(left + 170, top + 7 * 42, 150, 20, ignored -> {
