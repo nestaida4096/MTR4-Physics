@@ -61,7 +61,7 @@ class SoundPackGeneratorTest {
         assertFalse(java.util.Arrays.equals(a,b));
     }
     @Test void everyChannelHasMeasurableOutputWhenItsExcitationIsPresent() {
-        var state=new PhysicalPcmSynthesizer.State(18,.43,25,320000,-18000,700000,.004,.008,.04,1.8,150,65000,.38,.7);
+        var state=new PhysicalPcmSynthesizer.State(18,.43,25,320000,-18000,700000,.004,.008,.04,1.8,150,65000,.38,.7,java.util.List.of(CarAcousticConfig.defaults()),1500,420);
         for(var channel:PhysicalPcmSynthesizer.Channel.values()){
             short[] samples=PhysicalPcmSynthesizer.render(channel,state,22050,55125,0);
             var m=PhysicalPcmSynthesizer.measure(samples);
