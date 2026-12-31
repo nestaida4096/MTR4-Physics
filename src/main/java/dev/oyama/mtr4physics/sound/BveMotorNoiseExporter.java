@@ -56,7 +56,9 @@ public final class BveMotorNoiseExporter {
 
     static short[] renderMotorForDirection(PhysicalPcmSynthesizer.State state,
             int sampleRate, int frames, boolean regenerative) {
-        boolean correctDirection = regenerative ? state.motorCurrentA() < 0 : state.motorCurrentA() > 0;
+        boolean energized = Math.abs(state.motorCurrentA()) > 1.0;
+        boolean correctDirection = energized
+                && (regenerative ? state.motorCurrentA() < 0 : state.motorCurrentA() > 0);
         return correctDirection
                 ? PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR, state, sampleRate, frames, 0)
                 : new short[frames];
@@ -88,7 +90,9 @@ public final class BveMotorNoiseExporter {
         for (int speed = 0; speed <= 160; speed += 5) {
             double value;
             if (volume) {
-                boolean correctDirection = power ? state.motorCurrentA() > 0 : state.motorCurrentA() < 0;
+                boolean energized = Math.abs(state.motorCurrentA()) > 1.0;
+                boolean correctDirection = energized
+                        && (power ? state.motorCurrentA() > 0 : state.motorCurrentA() < 0);
                 value = !correctDirection || speed == 0 ? 0 : currentScale * voltageScale
                         * Math.min(1.0, speed / Math.max(1.0, referenceSpeedKmh * 0.18));
             } else {

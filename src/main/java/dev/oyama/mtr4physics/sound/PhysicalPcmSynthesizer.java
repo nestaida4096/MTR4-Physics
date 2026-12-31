@@ -143,7 +143,10 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(flangeBaseModes[2],1.55,rate),
                 new Resonator(flangeBaseModes[3],1.8,rate),
                 new Resonator(flangeBaseModes[4],2.0,rate)};
-        double motorLoad=clamp(Math.abs(s.motorCurrentA())/900.0);
+        // Motor excitation follows electrical current, not net vehicle acceleration.
+        // Ignore numerical leakage around zero so grade and running resistance alone
+        // cannot keep a motor tone active.
+        double motorLoad=clamp(Math.max(0, Math.abs(s.motorCurrentA()) - 1.0)/899.0);
         double motorVoltage=clamp(s.lineVoltageV()/1500.0);
         double motorFundamentalHz=clampRange(4.0+speed*7.8,4,480);
         double motorCarrierHz=clampRange(650+motorVoltage*420,500,1400);

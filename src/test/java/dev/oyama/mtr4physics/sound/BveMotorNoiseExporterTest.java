@@ -44,6 +44,8 @@ class BveMotorNoiseExporterTest {
                 0, 0, 0, 10_000, 65_000, .28, 0, acoustic, 1500, -250);
         var zero = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
                 0, 0, 0, 10_000, 65_000, .28, 0, acoustic, 1500, 0);
+        var nearZero = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
+                0, 0, 0, 10_000, 65_000, .28, 0, acoustic, 1500, 0.5);
 
         assertTrue(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(positive, 22050, 4096, false)));
         assertTrue(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(negative, 22050, 4096, true)));
@@ -51,6 +53,8 @@ class BveMotorNoiseExporterTest {
         assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(positive, 22050, 4096, true)));
         assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(zero, 22050, 4096, false)));
         assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(zero, 22050, 4096, true)));
+        assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(nearZero, 22050, 4096, false)));
+        assertFalse(hasAudibleSample(BveMotorNoiseExporter.renderMotorForDirection(nearZero, 22050, 4096, true)));
     }
 
     private static boolean hasAudibleSample(short[] samples) {
