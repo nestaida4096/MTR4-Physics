@@ -42,19 +42,22 @@ switch/frog topology or a measured joint profile.
 
 ### Flange / curve squeal
 
-The flange channel is calibrated qualitatively against the supplied 3.47 s
-tunnel reference recording. Its strongest audible energy is concentrated in a
-broad low-mid metallic friction band around 200-300 Hz, with weaker higher
-structural modes. The earlier high-pitched partial oscillator bank was removed.
-The current renderer uses irregular friction-force variation to excite a set
-of low-Q wheel/rail contact resonators (approximately 200 Hz to 1.9 kHz);
-modal frequencies drift modestly with wheel speed and creepage. Upper modes are
-attenuated so they do not dominate as a mosquito-like whistle.
+The flange channel is calibrated qualitatively against the supplied tunnel
+reference. The renderer now derives contact excitation from creepage velocity,
+a Stribeck-like static-to-kinetic friction transition, normal-load variation
+and spatial wheel/rail microtexture. The friction-force change excites several
+wheel/rail-side damped modes; upper modes are restrained while low-mid modes
+remain dominant. This replaces independent per-sample noise as the primary
+contact excitation. A separate multi-tap early-reflection stage adds tunnel
+returns after the dry contact response, so contact physics and tunnel acoustics
+are separate processing stages. Reflection delays are provisional and must be
+calibrated for tunnel geometry and surface absorption.
 
-This is still a reduced-order approximation. A predictive squeal model needs
-measured wheel/rail contact modes, rail-side transfer functions, a calibrated
-falling-friction law and tunnel impulse response. The supplied recording is a
-qualitative spectral reference, not a calibrated isolated source measurement.
+The reference recording has strong energy below 1 kHz, with prominent narrow
+spectral features near 54, 118, 441, 528 and 592 Hz in the supplied sample.
+Those values are used as qualitative modal anchors, not universal wheel/rail
+resonances. A predictive squeal model still needs measured wheel/rail contact
+modes, rail-side transfer functions and a calibrated friction-creepage law.
 
 ### Compressor
 
@@ -74,10 +77,17 @@ opening area; those dimensions are not supplied by MTR.
 
 ### Suspension
 
-The route curvature produces lateral acceleration. A sprung-mass model advances
-body displacement and velocity; those state variables excite low-frequency
-structural resonators. The adapter uses a provisional per-mass stiffness and
-damping until vehicle-specific suspension parameters are available.
+The suspension channel uses spatial track input at each configured bogie centre,
+then advances a two-mass vertical model (track-to-bogie primary suspension and
+bogie-to-carbody secondary suspension). The resulting bogie/body accelerations
+excite separate low-frequency body modes and higher structural modes. The
+supplied suspension reference has most energy below 1 kHz, with prominent
+features around 54, 118, 441, 528 and 592 Hz; these are qualitative calibration
+anchors for the current structural resonator bank. Track excitation is a
+combination of long-wave alignment, sleeper-support variation and spatially
+correlated roughness rather than sample-rate white noise. Per-car masses,
+spring rates and damping remain provisional until vehicle-specific measurements
+are available.
 
 ## Per-car geometry and component models
 
