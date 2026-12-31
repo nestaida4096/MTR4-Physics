@@ -23,7 +23,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     private boolean ac;
     public ElectricalSettingsScreen(ScreenExtension previous, long sidingId) {
         super(previous); this.previous=previous; this.sidingId=sidingId; this.defaultSectionId="traction-"+sidingId;
-        voltage=new TextFieldWidgetExtension(0,0,280,20,32,TextCase.DEFAULT,"[^0-9.] ",null);
+        voltage=new TextFieldWidgetExtension(0,0,280,20,32,TextCase.DEFAULT,"[^0-9.]",null);
         frequency=new TextFieldWidgetExtension(0,0,280,20,32,TextCase.DEFAULT,"[^0-9.]",null);
     }
     public ElectricalSettingsScreen(ScreenExtension previous, String sectionId) {
