@@ -14,14 +14,18 @@ public abstract class VehiclePhysicsMixin {
     @Unique
     private double mtr4physics$speedAtStart;
 
+    @Unique
+    private double mtr4physics$railProgressAtStart;
+
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
-    private void mtr4physics$captureSpeed(long millisElapsed, @Coerce Object vehiclePositions,
-                                          int currentIndex, CallbackInfo ci) {
+    private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
+                                             int currentIndex, CallbackInfo ci) {
         try {
-            java.lang.reflect.Field field = findField(getClass(), "speed");
-            mtr4physics$speedAtStart = field.getDouble(this);
+            mtr4physics$speedAtStart = findField(getClass(), "speed").getDouble(this);
+            mtr4physics$railProgressAtStart = findField(getClass(), "railProgress").getDouble(this);
         } catch (ReflectiveOperationException ignored) {
             mtr4physics$speedAtStart = 0;
+            mtr4physics$railProgressAtStart = 0;
         }
     }
 
@@ -29,6 +33,18 @@ public abstract class VehiclePhysicsMixin {
     private void mtr4physics$applyPhysics(long millisElapsed, @Coerce Object vehiclePositions,
                                           int currentIndex, CallbackInfo ci) {
         VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, millisElapsed);
+        VehiclePhysicsRuntime.enforceMovementSafety(
+                this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart);
+    }
+
+    @Inject(method = "startUp", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    private void mtr4physics$guardStartup(CallbackInfo ci) {
+        if (!VehiclePhysicsRuntime.hasTractionSupply(this)) ci.cancel();
+    }
+
+    @Inject(method = "tryStartUp", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    private void mtr4physics$guardTryStartup(CallbackInfo ci) {
+        if (!VehiclePhysicsRuntime.hasTractionSupply(this)) ci.cancel();
     }
 
     @Unique

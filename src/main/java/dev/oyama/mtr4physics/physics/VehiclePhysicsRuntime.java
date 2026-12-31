@@ -28,6 +28,84 @@ public final class VehiclePhysicsRuntime {
     private VehiclePhysicsRuntime() {
     }
 
+    /**
+     * Re-evaluate the supply before MTR's own startup path is allowed to set speed.
+     * This path uses persisted settings and rail position only; it never loads chunks.
+     */
+    public static boolean hasTractionSupply(Object vehicle) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) return true;
+            Object extra = read(vehicle, "vehicleExtraData");
+            int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
+            if (powerLevel <= 0) return true;
+            long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
+            String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
+            if (cars.isEmpty()) {
+                ElectricalRuntime.setUnavailable(vehicleId);
+                return false;
+            }
+            double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            ElectricalSystemModel.Substation substation = nearestSubstation(vehicle, progress);
+            if (substation == null) {
+                ElectricalRuntime.setUnavailable(vehicleId);
+                return false;
+            }
+            ElectricalSystemModel.Substation supply = attenuatedSupply(substation, vehicle, progress);
+            if (supply == null) {
+                ElectricalRuntime.setUnavailable(vehicleId);
+                return false;
+            }
+            double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
+                    .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()).sum();
+            ElectricalRuntime.update(vehicleId, supply.sectionId(), vehicleId,
+                    Long.toString(sidingId), requestedKw, 0, supply);
+            ElectricalRuntime.solvePending();
+            ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
+            ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
+            return state.tractionAvailable() && measured.available() && measured.voltageV() > 1.0;
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            MTR4Physics.LOGGER.error("Fail-safe traction startup check failed; startup is inhibited", exception);
+            return false;
+        }
+    }
+
+    /**
+     * Undo MTR's standard movement when electrical traction is unavailable.
+     * Also used after adapter exceptions and when a siding has no physics profile.
+     */
+    public static void enforceMovementSafety(Object vehicle, double speedAtStartMPerMs,
+                                             double railProgressAtStart) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) return;
+            Object extra = read(vehicle, "vehicleExtraData");
+            int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
+            if (powerLevel <= 0) return;
+            long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
+            String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
+            ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
+            ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
+            boolean configured = !cars.isEmpty();
+            boolean supplied = configured && state.tractionAvailable()
+                    && measured.available() && measured.voltageV() > 1.0;
+            if (!supplied) {
+                write(vehicle, "speed", Math.max(0, speedAtStartMPerMs));
+                write(vehicle, "railProgress", railProgressAtStart);
+                if (!configured) ElectricalRuntime.setUnavailable(vehicleId);
+            }
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            // Fail closed: if the adapter cannot inspect the vehicle, do not leave
+            // MTR's already-applied positive-notch movement in place.
+            try {
+                write(vehicle, "speed", Math.max(0, speedAtStartMPerMs));
+                write(vehicle, "railProgress", railProgressAtStart);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                MTR4Physics.LOGGER.error("Could not roll back MTR movement after physics adapter failure", exception);
+            }
+        }
+    }
+
     public static void apply(Object vehicle, double speedAtStartMPerMs, long elapsedMillis) {
         try {
             if (elapsedMillis <= 0) return;
