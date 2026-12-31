@@ -41,6 +41,7 @@ public final class PhysicsNetworking {
     public static final Identifier VEHICLE_COMPATIBILITY_DELETE = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_delete");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
+    private static int electricalDiagnosticsTick;
 
     private PhysicsNetworking() {
     }
@@ -292,6 +293,12 @@ public final class PhysicsNetworking {
                     try { Long.parseLong(snapshot.vehicleId()); return true; }
                     catch (NumberFormatException ignored) { return false; }
                 }).toList();
+        if (++electricalDiagnosticsTick >= 20) {
+            electricalDiagnosticsTick = 0;
+            MTR4Physics.LOGGER.info("Electrical telemetry sync: serverSnapshots={}, players={}, electricalSections={}, activeVehicles={}",
+                    snapshots.size(), server.getPlayerManager().getPlayerList().size(),
+                    ElectricalRuntime.sectionSnapshots().size(), ElectricalRuntime.vehicleSnapshots().size());
+        }
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
             out.writeVarInt(snapshots.size());
