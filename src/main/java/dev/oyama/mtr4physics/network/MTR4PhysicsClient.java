@@ -57,7 +57,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                 substations.put(id, new ElectricalSystemModel.Substation(id,
                         ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
                         buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                        buf.readDouble(), buf.readDouble(), buf.readString(128),
+                        buf.readDouble(), buf.readDouble(), buf.readBoolean(), buf.readString(128),
                         buf.readInt(), buf.readInt(), buf.readInt()));
             }
             client.execute(() -> SUBSTATIONS = Map.copyOf(substations));
@@ -212,6 +212,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeDouble(substation.currentLimitA());
         buf.writeDouble(substation.regenerativeAbsorptionKw());
         buf.writeDouble(substation.maximumVoltageMultiplier());
+        buf.writeBoolean(substation.internalSourceEnabled());
         buf.writeString(substation.dimension(), 128);
         buf.writeInt(substation.blockX()); buf.writeInt(substation.blockY()); buf.writeInt(substation.blockZ());
         ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);
