@@ -18,7 +18,8 @@ import org.mtr.mod.screen.MTRScreenBase;
 public final class ElectricalSettingsScreen extends MTRScreenBase {
     private final ScreenExtension previous;
     private final long sidingId;
-    private final TextFieldWidgetExtension[] fields = new TextFieldWidgetExtension[13];
+    private final TextFieldWidgetExtension[] fields = new TextFieldWidgetExtension[14];
+    private ButtonWidgetExtension supplyButton;
     private boolean ac;
 
     public ElectricalSettingsScreen(ScreenExtension previous, long sidingId) {
@@ -31,8 +32,8 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     protected void init2() {
         super.init2();
         String[] defaults = {
-                "traction-" + sidingId, "1500", "0", "0.08", "3000", "500",
-                "1.15", "1000", "2000", "0", "0", "900", "1350"
+                "traction-" + sidingId, "1500", "50", "0.08", "3000", "500",
+                "1.15", "1000", "2000", "45", "65", "900", "1350", "1620"
         };
         String[] labels = {
                 "Electrical section ID", "Nominal voltage (V)", "AC frequency (Hz)",
@@ -40,7 +41,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                 "Maximum voltage multiplier", "Vehicle minimum voltage (V)",
                 "Vehicle maximum voltage (V)", "Vehicle minimum AC frequency (Hz)",
                 "Vehicle maximum AC frequency (Hz)", "SIV minimum voltage (V)",
-                "Traction minimum voltage (V)"
+                "Traction minimum voltage (V)", "Regen cutout voltage (V)"
         };
         int left = Math.max(12, width / 2 - 205);
         int top = 55;
@@ -55,13 +56,13 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
             fields[i].setText2(defaults[i]);
             addChild(new ClickableWidget(fields[i]));
         }
-        ButtonWidgetExtension supply = new ButtonWidgetExtension(left, top + 7 * 39 + 15,
+        supplyButton = new ButtonWidgetExtension(left, top + 7 * 39 + 15,
                 190, 20, ignored -> {
                     ac = !ac;
                     supplyMessage();
                 });
-        supply.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Supply: DC").data));
-        addChild(new ClickableWidget(supply));
+        supplyMessage();
+        addChild(new ClickableWidget(supplyButton));
         addChild(new ClickableWidget(new ButtonWidgetExtension(left + 205, top + 7 * 39 + 15,
                 190, 20, ignored -> saveAndClose()) {{
             setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Save").data));
@@ -73,8 +74,8 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
     }
 
     private void supplyMessage() {
-        // The screen is rebuilt by the next init cycle only when reopened; the
-        // selected supply type is still retained in this screen instance.
+        if (supplyButton != null) supplyButton.setMessage2(new Text(
+                org.mtr.mapping.mapper.TextHelper.literal(ac ? "Supply: AC" : "Supply: DC").data));
     }
 
     private void saveAndClose() {
@@ -86,7 +87,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
             double minVoltage = number(7), maxVoltage = number(8);
             double minFrequency = number(9), maxFrequency = number(10);
             double sivMinimum = number(11), tractionMinimum = number(12);
-            double regenCutout = Math.max(tractionMinimum, voltage * 1.08);
+            double regenCutout = number(13);
             ElectricalSystemModel.Substation substation = new ElectricalSystemModel.Substation(
                     section, ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
                     voltage, ac ? frequency : 0, resistance, currentLimit, absorption, maxMultiplier);
