@@ -25,11 +25,20 @@ class SoundEventModelTest {
     }
 
     @Test void derivesPressureAndCurveRelatedEvents() {
-        var events = SoundEventModel.evaluate(input(false, true), true);
+        var events = SoundEventModel.evaluate(input(false, true), true, true);
         assertTrue(events.compressor() > 0);
         assertTrue(events.brakeExhaust() > 0);
         assertTrue(events.suspension() > 0);
         assertTrue(events.flangeSqueal() > 0);
+    }
+
+    @Test void brakeReleaseSelectsAirOrExhaustByVehicleSpeed() {
+        var moving = SoundEventModel.evaluate(input(false, true));
+        var stopped = SoundEventModel.evaluate(input(true, true));
+        assertTrue(moving.brakeExhaust() > 0);
+        assertEquals(0, moving.brakeAir());
+        assertEquals(0, stopped.brakeExhaust());
+        assertTrue(stopped.brakeAir() > 0);
     }
 
     @Test void stopImpactUsesSpeedBeforeStopping() {
