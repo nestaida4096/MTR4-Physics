@@ -51,7 +51,10 @@ public final class WorldPhysicsSettings {
         Objects.requireNonNull(value, "substation");
         substations.put(value.sectionId(), value);
     }
-    public void removeSubstation(String sectionId) { substations.remove(Objects.requireNonNull(sectionId)); }
+    public void removeSubstation(String sectionId) {
+        substations.remove(Objects.requireNonNull(sectionId));
+        railSectionBindings.entrySet().removeIf(entry -> sectionId.equals(entry.getValue()));
+    }
 
     /** Stable rail-section key -> electrical section ID. Keys are metadata, never chunk tickets. */
     public void bindRailSection(String railSectionKey, String electricalSectionId) {
