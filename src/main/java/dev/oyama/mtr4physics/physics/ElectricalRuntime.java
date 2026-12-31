@@ -48,6 +48,7 @@ public final class ElectricalRuntime {
         if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
         var substation = suppliedSubstation;
         if (substation == null) substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
+        if (substation != null && !substation.internalSourceEnabled()) substation = null;
         Map<String, ElectricalSystemModel.VehicleCompatibility> configuredCompatibility =
                 WorldPhysicsSettingsManager.getVehicleCompatibility();
         // Prefer a vehicle-specific profile; retain the siding profile as a migration fallback.
@@ -91,6 +92,7 @@ public final class ElectricalRuntime {
             if (substation == null) {
                 substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
             }
+            if (substation != null && !substation.internalSourceEnabled()) substation = null;
             Map<String, ElectricalSystemModel.VehicleDemand> live = LIVE.get(sectionId);
             if (substation == null || live == null || live.isEmpty()) {
                 SECTIONS.remove(sectionId);
