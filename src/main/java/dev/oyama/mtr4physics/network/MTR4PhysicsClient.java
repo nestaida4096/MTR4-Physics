@@ -186,6 +186,14 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);
     }
 
+    public static void deleteVehicleCompatibility(String vehicleId) {
+        if (!ClientPlayNetworking.canSend(PhysicsNetworking.VEHICLE_COMPATIBILITY_DELETE)) return;
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeString(vehicleId, 128);
+        ClientPlayNetworking.send(PhysicsNetworking.VEHICLE_COMPATIBILITY_DELETE, buf);
+        requestVehicleProfiles();
+    }
+
     public static void updateVehicleCompatibility(String vehicleId,
             ElectricalSystemModel.VehicleCompatibility compatibility) {
         if (!ClientPlayNetworking.canSend(PhysicsNetworking.VEHICLE_COMPATIBILITY_UPDATE)) {

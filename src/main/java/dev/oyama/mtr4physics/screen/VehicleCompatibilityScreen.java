@@ -17,7 +17,7 @@ import org.mtr.mod.screen.MTRScreenBase;
 public final class VehicleCompatibilityScreen extends MTRScreenBase {
     private final ScreenExtension previous;
     private final TextFieldWidgetExtension[] fields = new TextFieldWidgetExtension[8];
-    private boolean ac;\n    private java.util.List<java.util.Map.Entry<String, ElectricalSystemModel.VehicleCompatibility>> existing = java.util.List.of();\n    private int selectedIndex = -1;
+    private boolean ac;\n    private ButtonWidgetExtension supplyButton;\n    private java.util.List<java.util.Map.Entry<String, ElectricalSystemModel.VehicleCompatibility>> existing = java.util.List.of();\n    private int selectedIndex = -1;
 
     public VehicleCompatibilityScreen(ScreenExtension previous) {
         super(previous);
@@ -46,6 +46,12 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         ButtonWidgetExtension load = new ButtonWidgetExtension(left + 170, top + 7 * 42, 150, 20, ignored -> loadNext());
         load.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Load next saved").data));
         addChild(new ClickableWidget(load));
+        ButtonWidgetExtension delete = new ButtonWidgetExtension(left + 170, top + 7 * 42, 150, 20, ignored -> {
+            String id = fields[0].getText2().trim();
+            if (!id.isEmpty()) MTR4PhysicsClient.deleteVehicleCompatibility(id);
+        });
+        delete.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Delete profile").data));
+        addChild(new ClickableWidget(delete));
         ButtonWidgetExtension save = new ButtonWidgetExtension(left + 170, top + 8 * 42, 150, 20, ignored -> save());
         save.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Save profile").data));
         addChild(new ClickableWidget(save));
@@ -70,7 +76,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         fields[5].setText2(Double.toString(value.sivMinimumVoltageV()));
         fields[6].setText2(Double.toString(value.tractionMinimumVoltageV()));
         fields[7].setText2(Double.toString(value.regenerationCutoutVoltageV()));
-        ac = value.supplyType() == ElectricalSystemModel.SupplyType.AC;
+        ac = value.supplyType() == ElectricalSystemModel.SupplyType.AC;\n        typeMessage(supplyButton);
     }
 
     private void typeMessage(ButtonWidgetExtension button) {

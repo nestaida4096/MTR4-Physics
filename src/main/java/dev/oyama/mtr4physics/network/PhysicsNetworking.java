@@ -36,6 +36,7 @@ public final class PhysicsNetworking {
     public static final Identifier VEHICLE_COMPATIBILITY_UPDATE = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_update");
     public static final Identifier VEHICLE_COMPATIBILITY_REQUEST = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_request");
     public static final Identifier VEHICLE_COMPATIBILITY_SYNC = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_sync");
+    public static final Identifier VEHICLE_COMPATIBILITY_DELETE = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_delete");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
 
@@ -102,6 +103,18 @@ public final class PhysicsNetworking {
                     MTR4Physics.LOGGER.info("Updated rail electrical binding {} -> {}", railKey, sectionId);
                 } catch (IOException | RuntimeException exception) {
                     MTR4Physics.LOGGER.error("Could not update rail electrical binding " + railHexId, exception);
+                }
+            });
+        });
+        ServerPlayNetworking.registerGlobalReceiver(VEHICLE_COMPATIBILITY_DELETE, (server, player, handler, buf, responseSender) -> {
+            String vehicleId = buf.readString(128);
+            server.execute(() -> {
+                if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
+                try {
+                    WorldPhysicsSettingsManager.removeVehicleCompatibility(vehicleId);
+                    MTR4Physics.LOGGER.info("Deleted vehicle electrical compatibility profile {}", vehicleId);
+                } catch (IOException | RuntimeException exception) {
+                    MTR4Physics.LOGGER.error("Could not delete vehicle compatibility profile " + vehicleId, exception);
                 }
             });
         });

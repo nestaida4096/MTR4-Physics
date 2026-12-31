@@ -46,6 +46,17 @@ public final class WorldPhysicsSettingsManager {
         }
     }
 
+    public static synchronized void removeVehicleCompatibility(String vehicleId) throws IOException {
+        requireWritable();
+        var previous = settings.vehicleCompatibility().get(vehicleId);
+        settings.removeVehicleCompatibility(vehicleId);
+        try { store.save(settings); }
+        catch (IOException exception) {
+            if (previous != null) settings.setVehicleCompatibility(vehicleId, previous);
+            throw exception;
+        }
+    }
+
     /** Immutable snapshot used to prime client-side prediction when a player joins. */
     public static synchronized Map<String, List<CarPhysicsConfig>> getAllCars() {
         return settings == null ? Map.of() : settings.sidings();
