@@ -18,11 +18,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Client cache; the server remains the source of truth. */
 public final class MTR4PhysicsClient implements ClientModInitializer {
     private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
 
     @Override
     public void onInitializeClient() {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SIDING_CACHE.clear();
+            SIV_AVAILABLE.clear();
             ClientPhysicsSettingsCache.clearAll();
             client.execute(ClientPcmAudioEngine::stopAll);
         });
@@ -34,6 +36,22 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                 ClientPhysicsSettingsCache.put(sidingId, cars);
             });
         });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ELECTRICAL_SYNC, (client, handler, buf, responseSender) -> {
+            int count = Math.max(0, Math.min(4096, buf.readVarInt()));
+            Map<Long, Boolean> snapshot = new ConcurrentHashMap<>();
+            for (int i = 0; i < count; i++) {
+                snapshot.put(buf.readLong(), buf.readBoolean());
+            }
+            client.execute(() -> {
+                SIV_AVAILABLE.clear();
+                SIV_AVAILABLE.putAll(snapshot);
+            });
+        });
+    }
+
+    /** Unknown electrical state preserves native MTR lighting until a server snapshot arrives. */
+    public static boolean isSivAvailable(long vehicleId) {
+        return SIV_AVAILABLE.getOrDefault(vehicleId, true);
     }
 
     public static List<CarPhysicsConfig> getCars(long sidingId) {
