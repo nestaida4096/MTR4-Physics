@@ -336,6 +336,7 @@ public final class PhysicsNetworking {
                 out.writeDouble(snapshot.brakeCylinderPressureKpa());
                 out.writeBoolean(snapshot.electricalDataAvailable());
                 out.writeBoolean(snapshot.pneumaticDataAvailable());
+                out.writeDouble(snapshot.tractionPowerFactor());
                 out.writeLong(snapshot.sampleTimeMillis());
             }
             ServerPlayNetworking.send(player, ELECTRICAL_SYNC, out);
