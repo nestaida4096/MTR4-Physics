@@ -512,8 +512,6 @@ public final class VehiclePhysicsRuntime {
             if (clientside) {
                 double totalMass = effective.stream().mapToDouble(CarPhysicsConfig::massKg).sum();
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
-                double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
-                double brakeRate = (brakePa - runtimeState.audioBrakePressurePa) / dtAudio;
                 runtimeState.audioBrakePressurePa = brakePa;
                 runtimeState.sound = new SoundEventModel.Intensities(
                         runtimeState.sound.railJoint(), runtimeState.compressorRunning ? 0.55 : 0,
@@ -664,7 +662,7 @@ public final class VehiclePhysicsRuntime {
                                              double previousRailProgress, double railProgress,
                                              List<CarPhysicsConfig> cars) {
         RuntimeState state = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
-        double brakePressure = cars.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum();
+        double brakePressure = state.pneumaticState.brakeCylinderKpa();
         double curveRadius = estimateCurveRadius(vehicle, railProgress);
         double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
                 Math.max(0, speedMps), curveRadius, 0);
@@ -878,7 +876,6 @@ public final class VehiclePhysicsRuntime {
         private final AtoController.State atoState = new AtoController.State();
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
-        private double previousRailProgress = Double.NaN;
         private double previousBrakePressureKpa;
         private double previousMainReservoirPressureKpa = 850.0;
         private double audioBrakePressurePa;
