@@ -23,9 +23,9 @@ class SoundPackGeneratorTest {
         return Math.sqrt(Math.max(0,square/count-mean*mean))/Math.max(1e-9,mean);
     }
 
-    @Test void exportsSixValidPcmFiles() throws Exception {
+    @Test void exportsSevenValidPcmFiles() throws Exception {
         var files=SoundPackGenerator.generatePack(dir,s(15),22050,.25);
-        assertEquals(6,files.size()); assertFalse(Files.exists(dir.resolve("motor.wav")));
+        assertEquals(7,files.size()); assertTrue(Files.exists(dir.resolve("motor.wav")));
         for(Path p:files){byte[] b=Files.readAllBytes(p);assertEquals("RIFF",new String(b,0,4));
             assertEquals("WAVE",new String(b,8,4));
             assertEquals(b.length-44,(b[40]&255)|((b[41]&255)<<8)|((b[42]&255)<<16)|((b[43]&255)<<24));}
@@ -197,6 +197,37 @@ class SoundPackGeneratorTest {
         assertTrue(spectrum.midBandRatio()>.04,"suspension lacks structural resonance: "+spectrum);
         assertTrue(spectrum.centroidHz()<1200,"suspension is too noise-like/high-frequency: "+spectrum);
         assertTrue(windowRmsVariation(samples,2205)>.01,"suspension has no dynamic response");
+    }
+
+    @Test void motorSoundRespondsToLineVoltageAndMotorCurrent() {
+        var base = s(18);
+        var noPower = new PhysicalPcmSynthesizer.State(base.speedMps(), base.wheelRadiusM(),
+                base.jointSpacingM(), base.brakePressurePa(), base.brakePressureRatePaS(),
+                base.compressorPressurePa(), base.compressorFlowM3s(), base.lateralDisplacementM(),
+                base.lateralVelocityMps(), base.lateralAccelerationMps2(), base.curveRadiusM(),
+                base.normalForceN(), base.friction(), base.branchFactor(),
+                java.util.List.of(CarAcousticConfig.defaults()), 0, 0);
+        var powered = new PhysicalPcmSynthesizer.State(base.speedMps(), base.wheelRadiusM(),
+                base.jointSpacingM(), base.brakePressurePa(), base.brakePressureRatePaS(),
+                base.compressorPressurePa(), base.compressorFlowM3s(), base.lateralDisplacementM(),
+                base.lateralVelocityMps(), base.lateralAccelerationMps2(), base.curveRadiusM(),
+                base.normalForceN(), base.friction(), base.branchFactor(),
+                java.util.List.of(CarAcousticConfig.defaults()), 1500, 420);
+        var reducedVoltage = new PhysicalPcmSynthesizer.State(base.speedMps(), base.wheelRadiusM(),
+                base.jointSpacingM(), base.brakePressurePa(), base.brakePressureRatePaS(),
+                base.compressorPressurePa(), base.compressorFlowM3s(), base.lateralDisplacementM(),
+                base.lateralVelocityMps(), base.lateralAccelerationMps2(), base.curveRadiusM(),
+                base.normalForceN(), base.friction(), base.branchFactor(),
+                java.util.List.of(CarAcousticConfig.defaults()), 900, 420);
+        short[] silent = PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR,
+                noPower, 22050, 8192, 0);
+        short[] active = PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR,
+                powered, 22050, 8192, 0);
+        short[] lowVoltage = PhysicalPcmSynthesizer.render(PhysicalPcmSynthesizer.Channel.MOTOR,
+                reducedVoltage, 22050, 8192, 0);
+        assertEquals(0, rms(silent));
+        assertTrue(rms(active) > rms(lowVoltage));
+        assertTrue(rms(lowVoltage) > 0);
     }
     @Test void rejectsInvalidState(){assertThrows(IllegalArgumentException.class,()->s(-1));}
 }
