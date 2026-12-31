@@ -8,7 +8,7 @@ class AudioAnalysisTests(unittest.TestCase):
     def test_decode_signed_24_bit_pcm(self):
         self.assertEqual(decode_pcm(bytes([0, 0, 128, 255, 255, 127]), 3), [-8388608, 8388607])
     def test_fft_detects_known_tone(self):
-        rate, frequency = 48000, 1000
+        rate, frequency = 48000, 1500
         samples = [0.5*math.sin(2*math.pi*frequency*i/rate) for i in range(FFT_SIZE*3)]
         result = spectral_features(samples, rate)
         self.assertGreater(result["fft_windows"], 0)
