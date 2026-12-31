@@ -515,9 +515,10 @@ public final class VehiclePhysicsRuntime {
                 double brakePa = effective.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum() * 1000.0;
                 runtimeState.audioBrakePressurePa = brakePa;
                 runtimeState.sound = new SoundEventModel.Intensities(
-                        runtimeState.sound.railJoint(), runtimeState.compressorRunning ? 0.55 : 0,
+                        runtimeState.sound.railJoint(), runtimeState.sound.compressor(),
                         runtimeState.sound.brakeExhaust(), runtimeState.sound.suspension(),
-                        runtimeState.sound.stopImpact(), runtimeState.sound.flangeSqueal());
+                        runtimeState.sound.stopImpact(), runtimeState.sound.flangeSqueal(),
+                        runtimeState.sound.brakeAir());
 
                 double curveRadius = estimateCurveRadius(vehicle, railProgress);
                 double speedForAudio = Math.max(0, candidateMps);
@@ -537,8 +538,10 @@ public final class VehiclePhysicsRuntime {
                 double motorCurrent = electricalTelemetry != null && electricalTelemetry.electricalDataAvailable()
                         ? electricalTelemetry.motorCurrentA() : 0;
                 double[] soundPosition = trackPosition(vehicle, finalRailProgress);
+                double[] compressorPosition = compressorPosition(vehicle, finalRailProgress, effective);
                 MinecraftVehicleSoundEngine.tick(runtimeVehicleId, runtimeState.sound,
-                        speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2]);
+                        speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2],
+                        compressorPosition[0], compressorPosition[1], compressorPosition[2]);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
@@ -676,12 +679,47 @@ public final class VehiclePhysicsRuntime {
                 speedMps < 0.01, state.previousSpeedMps > 0.1
         );
         state.previousMainReservoirPressureKpa = state.mainReservoirPressurePa / 1000.0;
-        SoundEventModel.Intensities calculated = SoundEventModel.evaluate(input, railNodeCrossed);
-        state.sound = new SoundEventModel.Intensities(calculated.railJoint(),
-                state.compressorRunning ? 0.55 : 0.0, calculated.brakeExhaust(),
-                calculated.suspension(), calculated.stopImpact(), calculated.flangeSqueal());
+        boolean compressorInstalled = cars.stream().anyMatch(CarPhysicsConfig::compressorInstalled);
+        SoundEventModel.Intensities calculated = SoundEventModel.evaluate(
+                input, railNodeCrossed, state.compressorRunning && compressorInstalled);
+        state.sound = calculated;
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
+    }
+
+    /** Resolve the sound source to the configured compressor car in the consist. */
+    private static double[] compressorPosition(Object vehicle, double progress, List<CarPhysicsConfig> cars) {
+        int compressorIndex = -1;
+        for (int i = 0; i < cars.size(); i++) {
+            if (cars.get(i).compressorInstalled()) { compressorIndex = i; break; }
+        }
+        if (compressorIndex < 0) return trackPosition(vehicle, progress);
+        try {
+            Object extra = read(vehicle, "vehicleExtraData");
+            Object vehicleCars = null;
+            for (String field : List.of("vehicleCars", "cars")) {
+                try { vehicleCars = read(extra, field); break; }
+                catch (ReflectiveOperationException ignored) { }
+            }
+            if (!(vehicleCars instanceof List<?> list)) {
+                try { vehicleCars = read(vehicle, "vehicleCars"); }
+                catch (ReflectiveOperationException ignored) { }
+                if (vehicleCars instanceof List<?> fallback) list = fallback;
+            }
+            if (vehicleCars instanceof List<?> list && compressorIndex < list.size()) {
+                Object position = findMethod(vehicle.getClass(), "getPosition", 2)
+                        .invoke(vehicle, progress, list.get(compressorIndex));
+                if (position != null) return new double[]{
+                        ((Number) read(position, "x")).doubleValue(),
+                        ((Number) read(position, "y")).doubleValue(),
+                        ((Number) read(position, "z")).doubleValue()
+                };
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Fall back to a longitudinal car offset when the pinned MTR object
+            // does not expose its per-car position overload.
+        }
+        return trackPosition(vehicle, progress - compressorIndex * 20.0);
     }
 
     /** Detect crossing of MTR PathData boundaries, which represent rail-node transitions. */
