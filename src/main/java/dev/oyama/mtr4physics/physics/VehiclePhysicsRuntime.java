@@ -48,7 +48,11 @@ public final class VehiclePhysicsRuntime {
             }
             Object extra = read(vehicle, "vehicleExtraData");
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
-            if (powerLevel <= 0) return true;
+            boolean manual = Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
+            // Manual neutral/coasting does not need a startup interlock. Automatic
+            // operation must prove that a valid supply exists even while its current
+            // notch is neutral, otherwise MTR can initiate an unpowered ATO departure.
+            if (powerLevel <= 0 && manual) return true;
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
             String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
