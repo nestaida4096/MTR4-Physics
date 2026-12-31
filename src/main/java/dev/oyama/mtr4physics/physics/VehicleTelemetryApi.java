@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 
 /**
  * Read-only public telemetry API for other server- and client-side mods.
- * Values use volts, amperes and kilopascals. Snapshots are immutable.
+ * Values use volts, amperes and kilopascals. Positive motor current is traction draw; negative current is regenerative return. Snapshots are immutable.
  */
 public final class VehicleTelemetryApi {
     public record Snapshot(
@@ -26,7 +26,7 @@ public final class VehicleTelemetryApi {
     ) {
         public Snapshot {
             if (vehicleId == null || vehicleId.isBlank() || sampleTimeMillis < 0
-                    || !finiteNonNegative(contactLineVoltageV) || !finiteNonNegative(motorCurrentA)
+                    || !finiteNonNegative(contactLineVoltageV) || !Double.isFinite(motorCurrentA)
                     || !finiteNonNegative(brakePipePressureKpa)
                     || !finiteNonNegative(mainReservoirPressureKpa)
                     || !finiteNonNegative(brakeCylinderPressureKpa)) {
