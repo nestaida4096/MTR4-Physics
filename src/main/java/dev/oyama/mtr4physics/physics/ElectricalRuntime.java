@@ -1,14 +1,21 @@
 package dev.oyama.mtr4physics.physics;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Server-side live electrical section registry. It contains only vehicle IDs,
- * power demands and configured section IDs; it never requests or loads chunks.
+ * Server-side electrical registry. Vehicle updates only submit their latest
+ * demand; section balances are solved once at END_SERVER_TICK so the result
+ * does not depend on the order in which MTR vehicles are simulated.
+ * This registry never queries or loads chunks.
  */
 public final class ElectricalRuntime {
+    private static final long STALE_AFTER_MS = 2_000;
     private static final Map<String, Map<String, ElectricalSystemModel.VehicleDemand>> LIVE = new ConcurrentHashMap<>();
     private static final Map<String, String> COMPATIBILITY_IDS = new ConcurrentHashMap<>();
     private static final Map<String, String> VEHICLE_SECTIONS = new ConcurrentHashMap<>();
@@ -19,15 +26,18 @@ public final class ElectricalRuntime {
 
     private ElectricalRuntime() {}
 
+    public static void registerTickEnd() {
+        ServerTickEvents.END_SERVER_TICK.register(server -> solvePending());
+    }
+
+    /** Queue this vehicle's demand; the last completed server-tick snapshot is returned. */
     public static ElectricalSystemModel.VehicleState update(String vehicleId, String sectionId,
             String compatibilityId, double tractionKw, double regenerativeKw) {
-        if (vehicleId == null || sectionId == null) return unavailable();
-        var substations = WorldPhysicsSettingsManager.getSubstations();
+        if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
+        var substation = WorldPhysicsSettingsManager.getSubstations().get(sectionId);
         var compatibility = WorldPhysicsSettingsManager.getVehicleCompatibility().get(compatibilityId);
-        var substation = substations.get(sectionId);
-        if (compatibility == null || substation == null) {
-            LIVE.values().forEach(section -> section.remove(vehicleId));
-            STATES.put(vehicleId, unavailable());
+        if (substation == null || compatibility == null) {
+            remove(vehicleId);
             return unavailable();
         }
 
@@ -36,37 +46,54 @@ public final class ElectricalRuntime {
             Map<String, ElectricalSystemModel.VehicleDemand> previous = LIVE.get(previousSection);
             if (previous != null) previous.remove(vehicleId);
         }
-        long now = System.currentTimeMillis();
-        LAST_SEEN.put(vehicleId, now);
-        pruneInactive(now);
+        LAST_SEEN.put(vehicleId, System.currentTimeMillis());
+        COMPATIBILITY_IDS.put(vehicleId, compatibilityId);
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
                 LIVE.computeIfAbsent(sectionId, ignored -> new ConcurrentHashMap<>());
-        COMPATIBILITY_IDS.put(vehicleId, compatibilityId);
-        boolean regenLatched = REGENERATION_LATCH.getOrDefault(vehicleId, true);
         demands.put(vehicleId, new ElectricalSystemModel.VehicleDemand(vehicleId,
-                Math.max(0, tractionKw), regenLatched ? Math.max(0, regenerativeKw) : 0));
+                Math.max(0, tractionKw), Math.max(0, regenerativeKw)));
+        return state(vehicleId);
+    }
 
-        ElectricalSystemModel.SectionState section = ElectricalSystemModel.solve(substation,
-                new ArrayList<>(demands.values()));
-        SECTIONS.put(sectionId, section);
-        for (ElectricalSystemModel.VehicleDemand demand : demands.values()) {
-            ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
-                    WorldPhysicsSettingsManager.getVehicleCompatibility().get(COMPATIBILITY_IDS.get(demand.vehicleId()));
-            if (vehicleCompatibility != null) {
-                ElectricalSystemModel.VehicleState evaluated = ElectricalSystemModel.evaluate(
-                        substation, section, vehicleCompatibility);
+    /** Resolve all sections from one immutable demand snapshot at server tick end. */
+    public static synchronized void solvePending() {
+        long now = System.currentTimeMillis();
+        LAST_SEEN.forEach((id, last) -> {
+            if (now - last > STALE_AFTER_MS && LAST_SEEN.remove(id, last)) remove(id);
+        });
+
+        var substations = WorldPhysicsSettingsManager.getSubstations();
+        var compatibilities = WorldPhysicsSettingsManager.getVehicleCompatibility();
+        for (String sectionId : LIVE.keySet().stream().sorted().toList()) {
+            var substation = substations.get(sectionId);
+            Map<String, ElectricalSystemModel.VehicleDemand> live = LIVE.get(sectionId);
+            if (substation == null || live == null || live.isEmpty()) {
+                SECTIONS.remove(sectionId);
+                continue;
+            }
+            var demands = live.values().stream()
+                    .sorted(Comparator.comparing(ElectricalSystemModel.VehicleDemand::vehicleId))
+                    .toList();
+            var section = ElectricalSystemModel.solve(substation, new ArrayList<>(demands));
+            SECTIONS.put(sectionId, section);
+            for (var demand : demands) {
+                var compatibility = compatibilities.get(COMPATIBILITY_IDS.get(demand.vehicleId()));
+                if (compatibility == null) {
+                    STATES.put(demand.vehicleId(), unavailable());
+                    continue;
+                }
+                var evaluated = ElectricalSystemModel.evaluate(substation, section, compatibility);
                 boolean wasEnabled = REGENERATION_LATCH.getOrDefault(demand.vehicleId(), true);
                 boolean regenEnabled = wasEnabled
                         ? evaluated.regenerativeBrakingAvailable()
                         : evaluated.tractionAvailable()
-                            && section.voltageV() < vehicleCompatibility.regenerationCutoutVoltageV() * 0.97;
+                            && section.voltageV() < compatibility.regenerationCutoutVoltageV() * 0.97;
                 REGENERATION_LATCH.put(demand.vehicleId(), regenEnabled);
                 STATES.put(demand.vehicleId(), new ElectricalSystemModel.VehicleState(
                         evaluated.supplyCompatible(), evaluated.sivAvailable(),
                         evaluated.tractionAvailable(), regenEnabled, evaluated.tractionPowerFactor()));
             }
         }
-        return STATES.getOrDefault(vehicleId, unavailable());
     }
 
     public static void remove(String vehicleId) {
@@ -94,12 +121,6 @@ public final class ElectricalRuntime {
         LAST_SEEN.clear();
         REGENERATION_LATCH.clear();
         SECTIONS.clear();
-    }
-
-    private static void pruneInactive(long now) {
-        LAST_SEEN.forEach((id, last) -> {
-            if (now - last > 2_000 && LAST_SEEN.remove(id, last)) remove(id);
-        });
     }
 
     private static ElectricalSystemModel.VehicleState unavailable() {
