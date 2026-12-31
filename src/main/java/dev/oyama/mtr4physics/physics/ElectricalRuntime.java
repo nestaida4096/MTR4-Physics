@@ -171,14 +171,14 @@ public final class ElectricalRuntime {
                         vehicleSection.voltageV(), vehicleCurrent, evaluated.supplyCompatible()));
                 boolean wasEnabled = REGENERATION_LATCH.getOrDefault(demand.vehicleId(), true);
                 double vehicleSpeed = VEHICLE_SPEEDS.getOrDefault(demand.vehicleId(), 0.0);
-                boolean regenEnabled = ElectricalSystemModel.updateRegenerationLatch(
+                boolean stopped = vehicleSpeed <= 0.05;
+                boolean regenEnabled = (stopped || ElectricalSystemModel.updateRegenerationLatch(
                         wasEnabled, demand.regenerativePowerKw() > 0.001,
-                        vehicleSection.voltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed)
+                        vehicleSection.voltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
                         && evaluated.regenerativeBrakingAvailable();
-                // A cut-out remains latched while moving. A stopped train resets the
-                // latch so regeneration can be used again on its next departure.
-                if (vehicleSpeed <= 0.05) regenEnabled = true;
-                REGENERATION_LATCH.put(demand.vehicleId(), regenEnabled);
+                // Reset only the latch at a stop. The electrical compatibility check
+                // still governs whether regeneration can actually be available there.
+                REGENERATION_LATCH.put(demand.vehicleId(), stopped || regenEnabled);
                 STATES.put(demand.vehicleId(), new ElectricalSystemModel.VehicleState(
                         evaluated.supplyCompatible(), evaluated.sivAvailable(),
                         evaluated.tractionAvailable(), regenEnabled, evaluated.tractionPowerFactor()));
