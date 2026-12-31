@@ -5,6 +5,7 @@ import dev.oyama.mtr4physics.physics.CarPhysicsConfig;
 import dev.oyama.mtr4physics.physics.CarAcousticConfig;
 import dev.oyama.mtr4physics.physics.MotorType;
 import dev.oyama.mtr4physics.physics.WorldPhysicsSettingsManager;
+import dev.oyama.mtr4physics.physics.ElectricalSystemModel;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.PacketByteBuf;
@@ -20,6 +21,7 @@ public final class PhysicsNetworking {
     public static final Identifier REQUEST = new Identifier(MTR4Physics.MOD_ID, "physics_request");
     public static final Identifier UPDATE = new Identifier(MTR4Physics.MOD_ID, "physics_update");
     public static final Identifier SYNC = new Identifier(MTR4Physics.MOD_ID, "physics_sync");
+    public static final Identifier ELECTRICAL_UPDATE = new Identifier(MTR4Physics.MOD_ID, "electrical_update");
     private static final int MAX_CARS = 64;
 
     private PhysicsNetworking() {
@@ -31,6 +33,45 @@ public final class PhysicsNetworking {
         ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
             server.execute(() -> sendSnapshot(player, sidingId));
+        });
+        ServerPlayNetworking.registerGlobalReceiver(ELECTRICAL_UPDATE, (server, player, handler, buf, responseSender) -> {
+            long sidingId = buf.readLong();
+            String sectionId = buf.readString(128);
+            boolean ac = buf.readBoolean();
+            double voltage = buf.readDouble();
+            double frequency = buf.readDouble();
+            double resistance = buf.readDouble();
+            double currentLimit = buf.readDouble();
+            double absorption = buf.readDouble();
+            double maxMultiplier = buf.readDouble();
+            double minVoltage = buf.readDouble();
+            double maxVoltage = buf.readDouble();
+            double minFrequency = buf.readDouble();
+            double maxFrequency = buf.readDouble();
+            double sivMinimum = buf.readDouble();
+            double tractionMinimum = buf.readDouble();
+            double regenCutout = buf.readDouble();
+            server.execute(() -> {
+                if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
+                try {
+                    ElectricalSystemModel.SupplyType type = ac
+                            ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC;
+                    ElectricalSystemModel.Substation substation = new ElectricalSystemModel.Substation(
+                            sectionId, type, voltage, ac ? frequency : 0, resistance,
+                            currentLimit, absorption, maxMultiplier);
+                    ElectricalSystemModel.VehicleCompatibility compatibility =
+                            new ElectricalSystemModel.VehicleCompatibility(type, minVoltage, maxVoltage,
+                                    ac ? minFrequency : 0, ac ? maxFrequency : 0,
+                                    sivMinimum, tractionMinimum, regenCutout);
+                    WorldPhysicsSettingsManager.putSubstation(substation);
+                    WorldPhysicsSettingsManager.bindRailSection("siding:" + sidingId, sectionId);
+                    WorldPhysicsSettingsManager.setVehicleCompatibility(Long.toString(sidingId), compatibility);
+                    MTR4Physics.LOGGER.info("Saved electrical settings for siding {} in section {}",
+                            sidingId, sectionId);
+                } catch (IOException | RuntimeException exception) {
+                    MTR4Physics.LOGGER.error("Could not save electrical settings for siding " + sidingId, exception);
+                }
+            });
         });
         ServerPlayNetworking.registerGlobalReceiver(UPDATE, (server, player, handler, buf, responseSender) -> {
             long sidingId = buf.readLong();
