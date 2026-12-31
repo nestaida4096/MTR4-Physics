@@ -49,11 +49,16 @@ public final class SoundEventModel {
 
     /** Rail-joint audio is emitted only when a real MTR path-node boundary is crossed. */
     public static Intensities evaluate(Input in, boolean railNodeCrossed) {
-        return evaluate(in, railNodeCrossed, false);
+        return evaluate(in, railNodeCrossed ? 1 : 0, false);
     }
 
     public static Intensities evaluate(Input in, boolean railNodeCrossed, boolean compressorRunning) {
-        double rail = railNodeCrossed ? 1.0 : 0.0;
+        return evaluate(in, railNodeCrossed ? 1 : 0, compressorRunning);
+    }
+
+    /** Preserves the number of axle impacts detected during this physics tick. */
+    public static Intensities evaluate(Input in, int railJointImpacts, boolean compressorRunning) {
+        double rail = Math.max(0, Math.min(8, railJointImpacts));
         double release = clamp((in.previousBrakeCylinderPressureKpa()
                 - in.brakeCylinderPressureKpa()) / 40.0);
         double compressor = compressorRunning ? 1.0 : 0.0;
