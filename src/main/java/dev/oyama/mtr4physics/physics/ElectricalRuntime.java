@@ -215,6 +215,14 @@ public final class ElectricalRuntime {
         return STATES.getOrDefault(vehicleId, unavailable());
     }
 
+    public static int liveDemandCount() {
+        return LIVE.values().stream().mapToInt(Map::size).sum();
+    }
+
+    public static int liveSectionCount() {
+        return (int) LIVE.values().stream().filter(map -> !map.isEmpty()).count();
+    }
+
     public static Map<String, ElectricalSystemModel.SectionState> sectionSnapshots() {
         return Map.copyOf(SECTIONS);
     }
