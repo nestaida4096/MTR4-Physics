@@ -108,10 +108,20 @@ public final class VehiclePhysicsRuntime {
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                 }
                 if (powerLevel > 0) {
-                    // Keep the driver's/ATO's commanded notch intact. Electrical
-                    // availability gates only delivered motor torque, not the control input.
-                    tractionScale = electricalState.tractionAvailable()
+                    // Require both the server's traction permission and a non-zero
+                    // solved contact-line voltage. This prevents a stale section state
+                    // from authorizing traction after supply loss.
+                    ElectricalRuntime.ElectricalTelemetry solved = ElectricalRuntime.telemetry(runtimeVehicleId);
+                    boolean tractionPermitted = electricalState.tractionAvailable()
+                            && solved.available() && solved.voltageV() > 1.0;
+                    tractionScale = tractionPermitted
                             ? tractionScale * electricalState.tractionPowerFactor() : 0;
+                    if (!tractionPermitted) {
+                        MTR4Physics.LOGGER.debug(
+                                "Traction inhibited: vehicle={} notch={} voltage={}V available={} tractionAvailable={}",
+                                runtimeVehicleId, powerLevel, solved.voltageV(), solved.available(),
+                                electricalState.tractionAvailable());
+                    }
                 }
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
                     // The transition model below creates the short force gap before air pressure builds.
@@ -158,6 +168,17 @@ public final class VehiclePhysicsRuntime {
 
             double dt = elapsedMillis / 1000.0;
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
+
+            // Hard server-side interlock: with a positive power command but no
+            // electrical traction permission, the commanded notch is preserved
+            // while this physics step cannot increase vehicle speed.
+            if (!clientside && powerLevel > 0) {
+                ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(runtimeVehicleId);
+                ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(runtimeVehicleId);
+                boolean supplied = state.tractionAvailable() && measured.available()
+                        && measured.voltageV() > 1.0;
+                if (!supplied) candidateMps = Math.min(candidateMps, speedMps);
+            }
 
             // Keep route/signal limits and MTR's stop envelope as hard constraints.
             // Manual neutral is allowed to coast downhill up to the manual speed limit.
