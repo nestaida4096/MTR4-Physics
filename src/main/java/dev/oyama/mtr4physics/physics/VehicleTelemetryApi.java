@@ -22,8 +22,19 @@ public final class VehicleTelemetryApi {
             double brakeCylinderPressureKpa,
             boolean sivAvailable,
             boolean tractionAvailable,
-            boolean regenerativeBrakingAvailable
+            boolean regenerativeBrakingAvailable,
+            boolean electricalDataAvailable,
+            boolean pneumaticDataAvailable
     ) {
+        public Snapshot(String vehicleId, long sampleTimeMillis,
+                double contactLineVoltageV, double motorCurrentA,
+                double brakePipePressureKpa, double mainReservoirPressureKpa,
+                double brakeCylinderPressureKpa, boolean sivAvailable,
+                boolean tractionAvailable, boolean regenerativeBrakingAvailable) {
+            this(vehicleId, sampleTimeMillis, contactLineVoltageV, motorCurrentA,
+                    brakePipePressureKpa, mainReservoirPressureKpa, brakeCylinderPressureKpa,
+                    sivAvailable, tractionAvailable, regenerativeBrakingAvailable, true, true);
+        }
         public Snapshot {
             if (vehicleId == null || vehicleId.isBlank() || sampleTimeMillis < 0
                     || !finiteNonNegative(contactLineVoltageV) || !Double.isFinite(motorCurrentA)
@@ -70,6 +81,11 @@ public final class VehicleTelemetryApi {
                 // A consumer must not be able to interrupt vehicle simulation.
             }
         }
+    }
+
+    /** Accepts an authoritative server snapshot on the client side. */
+    public static void receiveRemote(Snapshot snapshot) {
+        publish(snapshot);
     }
 
     static void remove(String vehicleId) {
