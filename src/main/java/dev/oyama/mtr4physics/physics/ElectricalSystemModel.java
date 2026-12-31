@@ -122,7 +122,7 @@ public final class ElectricalSystemModel {
         }
         if (vehicleSpeedMps <= 0.05) return true;
         if (!wasEnabled) return false;
-        return !(regenerationDemand && lineVoltageV > cutoutVoltageV);
+        return !(regenerationDemand && lineVoltageV >= cutoutVoltageV);
     }
 
     private ElectricalSystemModel() {
@@ -182,7 +182,8 @@ public final class ElectricalSystemModel {
         boolean compatible = supplyMatch && voltageCompatible;
         boolean siv = compatible && section.voltageV() >= compatibility.sivMinimumVoltageV();
         boolean traction = siv && section.voltageV() >= compatibility.tractionMinimumVoltageV();
-        boolean regen = traction && section.voltageV() < compatibility.regenerationCutoutVoltageV();
+        boolean regen = traction && section.voltageV() < compatibility.regenerationCutoutVoltageV()
+                && !section.voltageLimited();
         double factor = traction
                 ? Math.max(0, Math.min(1, section.voltageV() / substation.nominalVoltageV()))
                 : 0;
