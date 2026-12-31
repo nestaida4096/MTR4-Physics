@@ -306,10 +306,13 @@ public final class VehiclePhysicsRuntime {
                 // prediction running until an authoritative snapshot arrives; the
                 // server-side interlock below remains decisive and corrects prediction.
                 boolean predictionAllowed = !fresh || supplied;
+                // Preserve independent authoritative fields; traction permission is not regeneration permission.
                 electricalState = new ElectricalSystemModel.VehicleState(
-                        fresh && authoritative.sivAvailable(), predictionAllowed,
-                        fresh && authoritative.regenerativeBrakingAvailable(), predictionAllowed,
-                        predictionAllowed ? (fresh ? 1.0 : 1.0) : 0.0);
+                        !fresh || authoritative.electricalDataAvailable(),
+                        !fresh || authoritative.sivAvailable(),
+                        predictionAllowed,
+                        !fresh || authoritative.regenerativeBrakingAvailable(),
+                        fresh ? authoritative.tractionPowerFactor() : 1.0);
                 if (powerLevel > 0 && fresh && !supplied) tractionScale = 0;
             } else {
                 ElectricalSystemModel.Substation nearby = resolveSubstation(vehicle, extra, railProgress, sidingId);
@@ -480,7 +483,7 @@ public final class VehiclePhysicsRuntime {
                         pneumatic.brakeCylinderKpa(),
                         liveElectrical.sivAvailable(), liveElectrical.tractionAvailable(),
                         liveElectrical.regenerativeBrakingAvailable(),
-                        true, true));
+                        true, true, liveElectrical.tractionPowerFactor()));
             }
 
             updateGeneratedSound(vehicle, speedMps, candidateMps, railProgress, effective);
