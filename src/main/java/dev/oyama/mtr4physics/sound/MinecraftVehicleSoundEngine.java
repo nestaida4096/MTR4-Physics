@@ -26,8 +26,11 @@ public final class MinecraftVehicleSoundEngine {
                 x, y, z);
         // One-shot pulse on the tick where an actual track-node crossing is detected.
         // Pitch is linear: 0 at 0 km/h, 1 at 40 km/h, and continues above 1 thereafter.
-        play(vehicleId, "rail_joint", sound.railJoint() > 0.5, 0, sound.railJoint(),
-                SoundEventModel.railJointPitch(speedMps), x, y, z);
+        int jointImpacts = Math.max(0, Math.min(8, (int) Math.round(sound.railJoint())));
+        for (int impact = 0; impact < jointImpacts; impact++) {
+            play(vehicleId, "rail_joint", true, 0, 1.0,
+                    SoundEventModel.railJointPitch(speedMps), x, y, z);
+        }
         play(vehicleId, "compressor", sound.compressor() > 0.10, 1200, sound.compressor(),
                 1.0, compressorX, compressorY, compressorZ);
         play(vehicleId, "brake_air", sound.brakeAir() > 0.08, 500, sound.brakeAir(),
