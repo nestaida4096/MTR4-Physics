@@ -22,7 +22,7 @@ public final class PhysicalPcmSynthesizer {
                 double normalForceN, double friction, double branchFactor,
                 List<CarAcousticConfig> carAcoustics) {
             this(speedMps, wheelRadiusM, jointSpacingM, brakePressurePa, brakePressureRatePaS,
-                    compressorPressurePa, compressorFlowM3s, lateralDisplacementMps, lateralVelocityMps,
+                    compressorPressurePa, compressorFlowM3s, lateralDisplacementM, lateralVelocityMps,
                     lateralAccelerationMps2, curveRadiusM, normalForceN, friction, branchFactor,
                     carAcoustics, 0, 0);
         }
@@ -33,7 +33,7 @@ public final class PhysicalPcmSynthesizer {
                 double lateralAccelerationMps2, double curveRadiusM,
                 double normalForceN, double friction, double branchFactor) {
             this(speedMps, wheelRadiusM, jointSpacingM, brakePressurePa, brakePressureRatePaS,
-                    compressorPressurePa, compressorFlowM3s, lateralDisplacementMps, lateralVelocityMps,
+                    compressorPressurePa, compressorFlowM3s, lateralDisplacementM, lateralVelocityMps,
                     lateralAccelerationMps2, curveRadiusM, normalForceN, friction, branchFactor,
                     List.of(CarAcousticConfig.defaults()), 0, 0);
         }
@@ -143,6 +143,12 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(flangeBaseModes[2],1.55,rate),
                 new Resonator(flangeBaseModes[3],1.8,rate),
                 new Resonator(flangeBaseModes[4],2.0,rate)};
+        double motorLoad=clamp(Math.abs(s.motorCurrentA())/900.0);
+        double motorVoltage=clamp(s.lineVoltageV()/1500.0);
+        double motorFundamentalHz=clampRange(4.0+speed*7.8,4,480);
+        double motorCarrierHz=clampRange(650+motorVoltage*420,500,1400);
+        Resonator motorFundamental=new Resonator(motorFundamentalHz,5.0,rate);
+        Resonator motorCarrier=new Resonator(motorCarrierHz,2.5,rate);
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
         double previousFlangeForce=0,previousFlangeTexture=0,flangeLowpass=0;
         double flangeLowpassAlpha=1.0-Math.exp(-2.0*Math.PI*1900.0/rate);
@@ -348,6 +354,23 @@ public final class PhysicalPcmSynthesizer {
                             reflected+=flangeReflectionGains[k]*flangeDelay[read];
                         }
                         v=.78*flangeLowpass+.22*reflected;
+                    }
+                }
+                case MOTOR -> {
+                    if (motorLoad > 0.001 && motorVoltage > 0.001) {
+                        double electricalPhase = 2 * Math.PI * motorFundamentalHz * t;
+                        double carrierPhase = 2 * Math.PI * motorCarrierHz * t
+                                + 0.18 * Math.sin(electricalPhase);
+                        double torqueWave = Math.sin(electricalPhase)
+                                + 0.24 * Math.sin(2 * electricalPhase)
+                                + 0.07 * Math.sin(3 * electricalPhase);
+                        double pwmWave = Math.sin(carrierPhase)
+                                * (0.35 + 0.65 * Math.abs(Math.sin(electricalPhase)));
+                        double regenDirection = s.motorCurrentA() < 0 ? -1 : 1;
+                        v = motorVoltage * Math.sqrt(motorLoad) * (
+                                0.42 * motorFundamental.step(torqueWave * regenDirection)
+                                + 0.075 * motorCarrier.step(pwmWave)
+                                + 0.035 * torqueWave);
                     }
                 }
             }
