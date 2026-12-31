@@ -42,7 +42,9 @@ public final class VehiclePhysicsRuntime {
             List<CarPhysicsConfig> configured = clientside
                     ? ClientPhysicsSettingsCache.get(sidingId)
                     : WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
-            String runtimeVehicleId = Integer.toUnsignedString(System.identityHashCode(vehicle), 16);
+            // MTR's serialized vehicle id is stable between server and client instances.
+            // Never use identityHashCode here: the two sides hold different Java objects.
+            String runtimeVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             if (configured.isEmpty()) {
                 ElectricalRuntime.remove(runtimeVehicleId);
                 return;
@@ -82,8 +84,7 @@ public final class VehiclePhysicsRuntime {
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
             ElectricalSystemModel.VehicleState electricalState = null;
             if (!clientside && !WorldPhysicsSettingsManager.getSubstations().isEmpty()) {
-                String railSectionKey = "siding:" + sidingId;
-                String sectionId = WorldPhysicsSettingsManager.getRailSectionBindings().get(railSectionKey);
+                String sectionId = resolveElectricalSection(vehicleExtraData, railProgress, sidingId);
                 String compatibilityId = Long.toString(sidingId);
                 double tractionKw = powerLevel > 0 ? configured.stream()
                         .filter(CarPhysicsConfig::motorized)
@@ -209,6 +210,37 @@ public final class VehiclePhysicsRuntime {
                 MTR4Physics.LOGGER.error("MTR vehicle physics adapter could not read or update the pinned Vehicle runtime; physics is disabled for this runtime class", exception);
             }
         }
+    }
+
+    /**
+     * Resolve the active MTR PathData rail segment first, then fall back to the
+     * siding-wide default. PathData#getHexId is stable for the physical rail
+     * direction and lets operators override individual rails without tying
+     * electrical boundaries to a train consist.
+     */
+    private static String resolveElectricalSection(Object vehicleExtraData, double railProgress, long sidingId) {
+        Map<String, String> bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
+        Object pathObject;
+        try {
+            pathObject = read(vehicleExtraData, "immutablePath");
+            if (pathObject instanceof Iterable<?> path) {
+                for (Object pathData : path) {
+                    double start = ((Number) invoke(pathData, "getStartDistance")).doubleValue();
+                    double end = ((Number) invoke(pathData, "getEndDistance")).doubleValue();
+                    if (railProgress >= start && railProgress <= end) {
+                        boolean reverse = Boolean.TRUE.equals(read(pathData, "reversePositions"));
+                        String hexId = String.valueOf(invoke(pathData, "getHexId", boolean.class, reverse));
+                        String section = bindings.get("rail:" + hexId);
+                        if (section != null && !section.isBlank()) return section;
+                        break;
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            // PathData can be temporarily unavailable while a vehicle is being rebuilt.
+            // Keep the stable siding fallback so electrical control does not flicker.
+        }
+        return bindings.get("siding:" + sidingId);
     }
 
     public static SoundEventModel.Intensities latestGeneratedSound(Object vehicle) {
