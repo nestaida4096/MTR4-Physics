@@ -18,7 +18,8 @@ public final class MinecraftVehicleSoundEngine {
     public static void clear() { LAST_PLAYED.clear(); }
 
     public static void tick(String vehicleId, SoundEventModel.Intensities sound,
-            double speedMps, double x, double y, double z) {
+            double speedMps, double x, double y, double z,
+            double compressorX, double compressorY, double compressorZ) {
         if (vehicleId == null || sound == null || !Double.isFinite(x)
                 || !Double.isFinite(y) || !Double.isFinite(z)) return;
         play(vehicleId, "rolling", speedMps > 2.0, 700, 0.12, 0.9 + speedMps / 100.0,
@@ -27,7 +28,9 @@ public final class MinecraftVehicleSoundEngine {
         // Pitch is linear: 0 at 0 km/h, 1 at 40 km/h, and continues above 1 thereafter.
         play(vehicleId, "rail_joint", sound.railJoint() > 0.5, 0, sound.railJoint(),
                 SoundEventModel.railJointPitch(speedMps), x, y, z);
-        play(vehicleId, "brake_air", sound.compressor() > 0.10, 1200, sound.compressor(),
+        play(vehicleId, "compressor", sound.compressor() > 0.10, 1200, sound.compressor(),
+                1.0, compressorX, compressorY, compressorZ);
+        play(vehicleId, "brake_air", sound.brakeAir() > 0.08, 500, sound.brakeAir(),
                 1.0, x, y, z);
         play(vehicleId, "brake_exhaust", sound.brakeExhaust() > 0.08, 500,
                 sound.brakeExhaust(), 1.0, x, y, z);
@@ -53,6 +56,7 @@ public final class MinecraftVehicleSoundEngine {
         String event = switch (category) {
             case "rolling" -> "manual/rolling_0" + variant;
             case "rail_joint" -> "manual/rail_joint_0" + variant;
+            case "compressor" -> "manual/compressor_0" + variant;
             case "brake_air" -> "manual/brake_air_0" + variant;
             case "brake_exhaust" -> "manual/brake_exhaust_0" + variant;
             case "suspension" -> "manual/suspension_0" + variant;
