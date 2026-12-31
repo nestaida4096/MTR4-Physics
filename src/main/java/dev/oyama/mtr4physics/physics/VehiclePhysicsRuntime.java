@@ -313,7 +313,10 @@ public final class VehiclePhysicsRuntime {
                         predictionAllowed,
                         !fresh || authoritative.regenerativeBrakingAvailable(),
                         fresh ? authoritative.tractionPowerFactor() : 1.0);
-                if (powerLevel > 0 && fresh && !supplied) tractionScale = 0;
+                if (powerLevel > 0 && fresh) {
+                    tractionScale = supplied
+                            ? tractionScale * authoritative.tractionPowerFactor() : 0;
+                }
             } else {
                 ElectricalSystemModel.Substation nearby = resolveSubstation(vehicle, extra, railProgress, sidingId);
                 String sectionId = nearby == null ? null : nearby.sectionId();
