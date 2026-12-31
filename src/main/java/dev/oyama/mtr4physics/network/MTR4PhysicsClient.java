@@ -9,6 +9,7 @@ import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.Screen;
 import dev.oyama.mtr4physics.screen.ElectricalSettingsScreen;
 import net.fabricmc.api.ClientModInitializer;
+import dev.oyama.mtr4physics.hud.VehicleTelemetryHud;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -29,6 +30,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        VehicleTelemetryHud.initialize();
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SIDING_CACHE.clear();
             SIV_AVAILABLE.clear();

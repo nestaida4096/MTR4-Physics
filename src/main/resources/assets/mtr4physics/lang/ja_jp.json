@@ -31,5 +31,10 @@
   "mtr4physics.gui.compressor_load": "コンプレッサー負荷 (0～1)",
   "mtr4physics.gui.electrical_settings": "電力・電源設定",
   "mtr4physics.gui.vehicle_compatibility": "車両の電源適合設定",
-  "block.mtr4physics.substation": "変電所"
+  "block.mtr4physics.substation": "変電所",
+  "key.mtr4physics.hud.toggle": "車両状態HUDの表示切替",
+  "key.mtr4physics.hud.voltage": "HUD: 架線電圧の表示切替",
+  "key.mtr4physics.hud.current": "HUD: モーター電流の表示切替",
+  "key.mtr4physics.hud.pneumatic": "HUD: 空気圧の表示切替",
+  "category.mtr4physics.hud": "MTR4 Physics HUD"
 }

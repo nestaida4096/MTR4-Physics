@@ -31,5 +31,10 @@
   "mtr4physics.gui.compressor_load": "Compressor nominal load (0–1)",
   "mtr4physics.gui.electrical_settings": "Electrical supply settings",
   "mtr4physics.gui.vehicle_compatibility": "Vehicle power compatibility",
-  "block.mtr4physics.substation": "Electrical Substation"
+  "block.mtr4physics.substation": "Electrical Substation",
+  "key.mtr4physics.hud.toggle": "Toggle vehicle telemetry HUD",
+  "key.mtr4physics.hud.voltage": "HUD: Toggle line voltage",
+  "key.mtr4physics.hud.current": "HUD: Toggle motor current",
+  "key.mtr4physics.hud.pneumatic": "HUD: Toggle pneumatic pressures",
+  "category.mtr4physics.hud": "MTR4 Physics HUD"
 }
