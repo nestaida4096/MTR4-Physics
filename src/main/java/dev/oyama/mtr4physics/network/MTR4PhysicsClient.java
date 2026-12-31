@@ -126,10 +126,11 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                 double cylinder = buf.readDouble();
                 boolean electricalData = buf.readBoolean();
                 boolean pneumaticData = buf.readBoolean();
+                double tractionPowerFactor = buf.readDouble();
                 long sampledAt = buf.readLong();
                 snapshots.add(new dev.oyama.mtr4physics.physics.VehicleTelemetryApi.Snapshot(
                         Long.toString(id), sampledAt, voltage, current, brakePipe, reservoir,
-                        cylinder, siv, traction, regen, electricalData, pneumaticData));
+                        cylinder, siv, traction, regen, electricalData, pneumaticData, tractionPowerFactor));
             }
             client.execute(() -> {
                 if (++electricalReceiveDiagnostics >= 20) {
