@@ -270,15 +270,18 @@ public final class PhysicalPcmSynthesizer {
                     bodyV+=bodyA*dt; bodyZ+=bodyV*dt;
                     // Excite damped body/bogie modes with filtered track input and measured lateral motion.
                     double bodyInput=accel*.32+s.lateralVelocityMps()*1.8+s.lateralDisplacementM()*9;
-                    double modalInput=bodyInput*.32+roughnessDrive*.24
-                            +(bogieA*.018+bodyA*.055);
+                    // Transmitted primary/secondary suspension acceleration drives the
+                    // structural modes directly. The acceleration normalization keeps the
+                    // 400-600 Hz body/bogie resonances audible without adding broadband hiss.
+                    double structuralAcceleration=bogieA*.12+bodyA*.35;
+                    double modalInput=bodyInput*.32+roughnessDrive*.24+structuralAcceleration;
                     double response=0;
                     double[] modeBase={18+speedNorm*5,31+speedNorm*8,54+speedNorm*9,
                             118+speedNorm*14,441+speedNorm*18,528+speedNorm*22,592+speedNorm*25};
                     for(int k=0;k<suspensionModes.length;k++){
                         suspensionModes[k].retune(modeBase[k]+Math.min(24,Math.abs(bogieA)*.012
                                 +Math.abs(bodyA)*.018));
-                        double modeWeight=k<2?.85:(k<4?.62:.22);
+                        double modeWeight=k<2?.72:(k<4?.68:.82);
                         response+=modeWeight*suspensionModes[k].step(modalInput/(1.0+k*.28));
                     }
                     v=.62*response+.24*(bogieA*.018+bodyA*.055);
