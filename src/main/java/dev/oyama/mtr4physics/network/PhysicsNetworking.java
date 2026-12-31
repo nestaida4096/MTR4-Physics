@@ -26,6 +26,7 @@ public final class PhysicsNetworking {
     public static final Identifier SYNC = new Identifier(MTR4Physics.MOD_ID, "physics_sync");
     public static final Identifier ELECTRICAL_UPDATE = new Identifier(MTR4Physics.MOD_ID, "electrical_update");
     public static final Identifier ELECTRICAL_SYNC = new Identifier(MTR4Physics.MOD_ID, "electrical_sync");
+    public static final Identifier VEHICLE_STATE_SYNC = new Identifier(MTR4Physics.MOD_ID, "vehicle_state_sync");
     public static final Identifier RAIL_BINDING_UPDATE = new Identifier(MTR4Physics.MOD_ID, "rail_binding_update");
     public static final Identifier RAIL_BINDING_REQUEST = new Identifier(MTR4Physics.MOD_ID, "rail_binding_request");
     public static final Identifier RAIL_BINDING_SYNC = new Identifier(MTR4Physics.MOD_ID, "rail_binding_sync");
@@ -48,13 +49,17 @@ public final class PhysicsNetworking {
 
     public static void registerServer() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-                server.execute(() -> sendAllSnapshots(handler.player)));
+                server.execute(() -> {
+                    sendAllSnapshots(handler.player);
+                    sendVehicleStateSnapshots(handler.player);
+                }));
         // Lighting state is small; sync at 4 Hz rather than sending a packet per vehicle tick.
         // ElectricalRuntime's END_SERVER_TICK callback is registered first and solves before this.
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (++electricalSyncTick >= 5) {
                 electricalSyncTick = 0;
                 broadcastElectricalStates(server);
+                broadcastVehicleStates(server);
             }
         });
         ServerPlayNetworking.registerGlobalReceiver(SUBSTATION_REQUEST, (server, player, handler, buf, responseSender) ->
@@ -341,6 +346,40 @@ public final class PhysicsNetworking {
             }
             ServerPlayNetworking.send(player, ELECTRICAL_SYNC, out);
         }
+    }
+
+ 
+    private static void broadcastVehicleStates(net.minecraft.server.MinecraftServer server) {
+        var snapshots = dev.oyama.mtr4physics.physics.VehicleStateApi.getAllSnapshots().stream()
+                .limit(4096).toList();
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            sendVehicleStateSnapshots(player, snapshots);
+        }
+    }
+
+    private static void sendVehicleStateSnapshots(ServerPlayerEntity player) {
+        sendVehicleStateSnapshots(player,
+                dev.oyama.mtr4physics.physics.VehicleStateApi.getAllSnapshots().stream()
+                        .limit(4096).toList());
+    }
+
+    private static void sendVehicleStateSnapshots(ServerPlayerEntity player,
+            List<dev.oyama.mtr4physics.physics.VehicleStateApi.Snapshot> snapshots) {
+        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        out.writeVarInt(snapshots.size());
+        for (var snapshot : snapshots) {
+            out.writeLong(snapshot.vehicleId());
+            out.writeLong(snapshot.sampleTimeMillis());
+            out.writeDouble(snapshot.contactLineVoltageV());
+            out.writeDouble(snapshot.brakePipePressureKpa());
+            out.writeDouble(snapshot.mainReservoirPressureKpa());
+            out.writeDouble(snapshot.brakeCylinderPressureKpa());
+            List<Double> currents = snapshot.motorCurrentByCarA();
+            int carCount = Math.min(64, currents.size());
+            out.writeVarInt(carCount);
+            for (int i = 0; i < carCount; i++) out.writeDouble(currents.get(i));
+        }
+        ServerPlayNetworking.send(player, VEHICLE_STATE_SYNC, out);
     }
 
     private static void sendAllSnapshots(ServerPlayerEntity player) {
