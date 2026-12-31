@@ -13,123 +13,72 @@ import org.mtr.mapping.mapper.TextFieldWidgetExtension;
 import org.mtr.mapping.tool.TextCase;
 import org.mtr.mod.screen.MTRScreenBase;
 
-/** Operator editor for a compatibility profile keyed by the stable MTR vehicle ID. */
+/** Minimal vehicle-side compatibility: rated voltage, AC/DC and frequency. */
 public final class VehicleCompatibilityScreen extends MTRScreenBase {
     private final ScreenExtension previous;
-    private final TextFieldWidgetExtension[] fields = new TextFieldWidgetExtension[8];
-    private ButtonWidgetExtension supplyButton;
+    private TextFieldWidgetExtension idField, voltageField, frequencyField;
+    private ButtonWidgetExtension typeButton;
     private boolean ac;
-    private int selectedIndex = -1;
+    public VehicleCompatibilityScreen(ScreenExtension previous) { super(previous); this.previous=previous; }
 
-    public VehicleCompatibilityScreen(ScreenExtension previous) {
-        super(previous);
-        this.previous = previous;
-    }
-
-    @Override
-    protected void init2() {
+    @Override protected void init2() {
         super.init2();
         MTR4PhysicsClient.requestVehicleProfiles();
-        String[] defaults = {"", "900", "2000", "45", "65", "900", "1350", "1620"};
-        int left = Math.max(12, width / 2 - 160);
-        int top = Math.max(48, height / 2 - 150);
-        for (int i = 0; i < fields.length; i++) {
-            fields[i] = new TextFieldWidgetExtension(left, top + i * 34 + 14, 320, 20, 128,
-                    TextCase.DEFAULT, i == 0 ? null : "[^0-9.]", null);
-            fields[i].setText2(defaults[i]);
-            addChild(new ClickableWidget(fields[i]));
-        }
-
-        ButtonWidgetExtension load = button(left, top + 8 * 34 + 8, 100, "Load saved", ignored -> loadNext());
-        ButtonWidgetExtension detected = button(left + 110, top + 8 * 34 + 8, 100, "Detected ID", ignored -> useDetectedId());
-        ButtonWidgetExtension delete = button(left + 220, top + 8 * 34 + 8, 100, "Delete profile", ignored -> {
-            String id = fields[0].getText2().trim();
-            if (!id.isEmpty()) MTR4PhysicsClient.deleteVehicleCompatibility(id);
-        });
-        addChild(new ClickableWidget(load));
-        addChild(new ClickableWidget(detected));
-        addChild(new ClickableWidget(delete));
-
-        supplyButton = button(left, top + 8 * 34 + 38, 150, "Supply: DC", ignored -> {
-            ac = !ac;
-            typeMessage();
-        });
-        addChild(new ClickableWidget(supplyButton));
-        addChild(new ClickableWidget(button(left + 170, top + 8 * 34 + 38, 150, "Save profile", ignored -> save())));
-        addChild(new ClickableWidget(button(12, height - 30, 90, "Back", ignored ->
+        int left=Math.max(12,width/2-150), top=Math.max(45,height/2-100);
+        idField=field(left,top+18,"");
+        voltageField=field(left,top+62,"1500");
+        frequencyField=field(left,top+106,"50");
+        addChild(new ClickableWidget(idField));
+        addChild(new ClickableWidget(voltageField));
+        addChild(new ClickableWidget(frequencyField));
+        typeButton=button(left,top+142,140,"Supply: DC",ignored->{ac=!ac;typeText();});
+        addChild(new ClickableWidget(typeButton));
+        addChild(new ClickableWidget(button(left+155,top+142,145,"Detected ID",ignored->{
+            var ids=MTR4PhysicsClient.detectedVehicleIds();
+            if(!ids.isEmpty()) idField.setText2(ids.get(0));
+        })));
+        addChild(new ClickableWidget(button(left,top+174,140,"Load saved",ignored->load())));
+        addChild(new ClickableWidget(button(left+155,top+174,145,"Save",ignored->save())));
+        addChild(new ClickableWidget(button(12,height-30,90,"Back",ignored->
                 MinecraftClient.getInstance().openScreen(new Screen(previous)))));
     }
-
-    private ButtonWidgetExtension button(int x, int y, int w, String label,
-                                         java.util.function.Consumer<Object> action) {
-        ButtonWidgetExtension button = new ButtonWidgetExtension(x, y, w, 20, action::accept);
-        button.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(label).data));
-        return button;
+    private TextFieldWidgetExtension field(int x,int y,String value) {
+        TextFieldWidgetExtension f=new TextFieldWidgetExtension(x,y,300,20,128,TextCase.DEFAULT,null,null);
+        f.setText2(value); return f;
     }
-
-    private void typeMessage() {
-        supplyButton.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(
-                ac ? "Supply: AC" : "Supply: DC").data));
+    private ButtonWidgetExtension button(int x,int y,int w,String label,java.util.function.Consumer<Object> action) {
+        ButtonWidgetExtension b=new ButtonWidgetExtension(x,y,w,20,action::accept);
+        b.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(label).data)); return b;
     }
-
-    private void useDetectedId() {
-        java.util.List<String> ids = MTR4PhysicsClient.detectedVehicleIds();
-        if (ids.isEmpty()) return;
-        String current = fields[0].getText2().trim();
-        int index = ids.indexOf(current);
-        fields[0].setText2(ids.get((index + 1) % ids.size()));
+    private void typeText() {
+        typeButton.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(ac?"Supply: AC":"Supply: DC").data));
     }
-
-    private void loadNext() {
-        var profiles = MTR4PhysicsClient.vehicleProfiles().entrySet().stream()
-                .sorted(java.util.Map.Entry.comparingByKey()).toList();
-        if (profiles.isEmpty()) { selectedIndex = -1; return; }
-        selectedIndex = (selectedIndex + 1) % profiles.size();
-        var entry = profiles.get(selectedIndex);
-        var value = entry.getValue();
-        fields[0].setText2(entry.getKey());
-        fields[1].setText2(Double.toString(value.minimumVoltageV()));
-        fields[2].setText2(Double.toString(value.maximumVoltageV()));
-        fields[3].setText2(Double.toString(value.minimumAcFrequencyHz()));
-        fields[4].setText2(Double.toString(value.maximumAcFrequencyHz()));
-        fields[5].setText2(Double.toString(value.sivMinimumVoltageV()));
-        fields[6].setText2(Double.toString(value.tractionMinimumVoltageV()));
-        fields[7].setText2(Double.toString(value.regenerationCutoutVoltageV()));
-        ac = value.supplyType() == ElectricalSystemModel.SupplyType.AC;
-        typeMessage();
+    private void load() {
+        var p=MTR4PhysicsClient.vehicleProfiles().get(idField.getText2().trim());
+        if(p==null)return;
+        voltageField.setText2(Double.toString((p.minimumVoltageV()+p.maximumVoltageV())/2));
+        frequencyField.setText2(Double.toString((p.minimumAcFrequencyHz()+p.maximumAcFrequencyHz())/2));
+        ac=p.supplyType()==ElectricalSystemModel.SupplyType.AC; typeText();
     }
-
     private void save() {
         try {
-            String id = fields[0].getText2().trim();
-            if (id.isEmpty()) throw new IllegalArgumentException("MTR vehicle ID is required");
-            ElectricalSystemModel.VehicleCompatibility compatibility = new ElectricalSystemModel.VehicleCompatibility(
-                    ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
-                    number(1), number(2), ac ? number(3) : 0, ac ? number(4) : 0,
-                    number(5), number(6), number(7));
-            MTR4PhysicsClient.updateVehicleCompatibility(id, compatibility);
-            MinecraftClient.getInstance().openScreen(new Screen(previous));
-        } catch (RuntimeException exception) {
-            dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn(
-                    "Invalid per-vehicle electrical compatibility profile", exception);
+            String id=idField.getText2().trim();
+            double v=Double.parseDouble(voltageField.getText2());
+            double hz=ac?Double.parseDouble(frequencyField.getText2()):0;
+            if(id.isBlank()||v<=0||(ac&&hz<=0)) throw new IllegalArgumentException("Invalid vehicle supply profile");
+            MTR4PhysicsClient.updateVehicleCompatibility(id,new ElectricalSystemModel.VehicleCompatibility(
+                    ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC,
+                    v*.75,v*1.25,ac?hz*.9:0,ac?hz*1.1:0,v*.8,v*.85,v*1.08));
+        } catch(RuntimeException e) {
+            dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn("Invalid vehicle supply compatibility",e);
         }
     }
-
-    private double number(int index) { return Double.parseDouble(fields[index].getText2()); }
-
-    @Override
-    public void render(GraphicsHolder graphics, int mouseX, int mouseY, float delta) {
-        super.render(graphics, mouseX, mouseY, delta);
-        String[] labels = {"Stable MTR vehicle ID", "Minimum voltage", "Maximum voltage",
-                "Minimum AC frequency", "Maximum AC frequency", "SIV minimum voltage",
-                "Traction minimum voltage", "Regeneration cutout"};
-        int left = Math.max(12, width / 2 - 160);
-        int top = Math.max(48, height / 2 - 150);
-        graphics.drawText(org.mtr.mapping.mapper.TextHelper.literal("Per-vehicle electrical compatibility"),
-                left, top - 25, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        for (int i = 0; i < labels.length; i++) {
-            graphics.drawText(org.mtr.mapping.mapper.TextHelper.literal(labels[i]),
-                    left, top + i * 34, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
-        }
+    @Override public void render(GraphicsHolder g,int mouseX,int mouseY,float delta) {
+        super.render(g,mouseX,mouseY,delta);
+        int left=Math.max(12,width/2-150),top=Math.max(45,height/2-100);
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Vehicle electrical compatibility"),left,top-24,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Stable MTR vehicle ID"),left,top,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Rated voltage (V)"),left,top+44,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Frequency (Hz; AC only)"),left,top+88,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
     }
 }
