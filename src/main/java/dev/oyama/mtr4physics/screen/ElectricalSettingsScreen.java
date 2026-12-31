@@ -162,7 +162,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                 12, 12, 0xFFFFFFFF, false, GraphicsHolder.getDefaultLight());
         String[] labels = {"Section ID", "Nominal V", "AC Hz", "Internal R", "Current A",
                 "Regen absorption kW", "Max V multiplier", "Vehicle min V", "Vehicle max V",
-                "Vehicle min Hz", "Vehicle max Hz", "SIV min V", "Traction min V"};
+                "Vehicle min Hz", "Vehicle max Hz", "SIV min V", "Traction min V", "Regen cutout V"};
         int left = Math.max(12, width / 2 - 205), top = 55;
         for (int i = 0; i < labels.length; i++) {
             graphicsHolder.drawText(org.mtr.mapping.mapper.TextHelper.literal(labels[i]),
