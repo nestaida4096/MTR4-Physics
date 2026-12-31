@@ -697,7 +697,8 @@ public final class VehiclePhysicsRuntime {
         double curveRadius = estimateCurveRadius(vehicle, railProgress);
         double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
                 Math.max(0, speedMps), curveRadius, 0);
-        boolean railNodeCrossed = crossedRailNode(vehicle, previousRailProgress, railProgress);
+        int railJointImpacts = countRailAxleJointCrossings(
+                vehicle, previousRailProgress, railProgress, cars.size());
         SoundEventModel.Input input = new SoundEventModel.Input(
                 Math.max(0, speedMps), Math.max(0, state.previousSpeedMps),
                 Math.max(0, railProgress), brakePressure, state.previousBrakePressureKpa,
@@ -708,7 +709,7 @@ public final class VehiclePhysicsRuntime {
         state.previousMainReservoirPressureKpa = state.mainReservoirPressurePa / 1000.0;
         boolean compressorInstalled = cars.stream().anyMatch(CarPhysicsConfig::compressorInstalled);
         SoundEventModel.Intensities calculated = SoundEventModel.evaluate(
-                input, railNodeCrossed, state.compressorRunning && compressorInstalled);
+                input, railJointImpacts, state.compressorRunning && compressorInstalled);
         state.sound = calculated;
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
@@ -749,24 +750,46 @@ public final class VehiclePhysicsRuntime {
         return trackPosition(vehicle, progress - compressorIndex * 20.0);
     }
 
-    /** Detect crossing of MTR PathData boundaries, which represent rail-node transitions. */
-    private static boolean crossedRailNode(Object vehicle, double previousProgress, double progress) {
+    /**
+     * Count every axle crossing a PathData boundary, not merely the first
+     * boundary crossed by the vehicle centre. Each configured car contributes
+     * four axle positions; the 20 m car pitch matches the consist position
+     * fallback used by the per-car sound positioning path.
+     */
+    private static int countRailAxleJointCrossings(
+            Object vehicle, double previousProgress, double progress, int carCount) {
         if (!Double.isFinite(previousProgress) || !Double.isFinite(progress)
-                || Math.abs(progress - previousProgress) < 1.0E-6) return false;
+                || Math.abs(progress - previousProgress) < 1.0E-6 || carCount <= 0) return 0;
         try {
             Object extra = read(vehicle, "vehicleExtraData");
             Object pathObject = read(extra, "immutablePath");
-            if (!(pathObject instanceof List<?> path) || path.size() < 2) return false;
+            if (!(pathObject instanceof List<?> path) || path.size() < 2) return 0;
+            int impacts = 0;
             double low = Math.min(previousProgress, progress);
             double high = Math.max(previousProgress, progress);
-            for (int i = 1; i < path.size(); i++) {
-                double nodeDistance = ((Number) invoke(path.get(i), "getStartDistance")).doubleValue();
-                if (nodeDistance > low && nodeDistance <= high) return true;
+            double direction = Math.signum(progress - previousProgress);
+            double[] axleOffsetsM = {0.0, 2.5, 15.0, 17.5};
+            for (int car = 0; car < carCount; car++) {
+                double carOffset = car * 20.0;
+                for (double axleOffset : axleOffsetsM) {
+                    double previousAxle = previousProgress - carOffset - axleOffset;
+                    double currentAxle = progress - carOffset - axleOffset;
+                    double axleLow = Math.min(previousAxle, currentAxle);
+                    double axleHigh = Math.max(previousAxle, currentAxle);
+                    for (int node = 1; node < path.size(); node++) {
+                        double nodeDistance = ((Number) invoke(
+                                path.get(node), "getStartDistance")).doubleValue();
+                        boolean crossed = direction > 0
+                                ? nodeDistance > axleLow && nodeDistance <= axleHigh
+                                : nodeDistance >= axleLow && nodeDistance < axleHigh;
+                        if (crossed) impacts++;
+                    }
+                }
             }
+            return Math.min(8, impacts);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return false;
+            return 0;
         }
-        return false;
     }
 
     private static double estimateGradeSlope(Object vehicle, double progress, double sampleDistance) {
