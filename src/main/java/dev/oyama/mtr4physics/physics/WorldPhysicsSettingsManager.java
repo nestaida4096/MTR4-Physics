@@ -142,8 +142,19 @@ public final class WorldPhysicsSettingsManager {
         store = new WorldPhysicsSettingsStore(server.getSavePath(WorldSavePath.ROOT));
         try {
             settings = store.load();
-            MTR4Physics.LOGGER.info("Loaded {} MTR4 Physics siding configurations",
-                    settings.sidings().size());
+            MTR4Physics.LOGGER.info(
+                    "MTR4 Physics world electrical settings loaded: sidings={}, substations={}, railBindings={}, vehicleCompatibility={}",
+                    settings.sidings().size(), settings.substations().size(),
+                    settings.railSectionBindings().size(), settings.vehicleCompatibility().size());
+            settings.substations().forEach((id, substation) ->
+                    MTR4Physics.LOGGER.info(
+                            "Substation loaded: id={} dimension={} pos=({}, {}, {}) sourceEnabled={} type={} voltage={}V frequency={}Hz currentLimit={}A resistance={}ohm maxVoltageMultiplier={}",
+                            id, substation.dimension(), substation.blockX(), substation.blockY(), substation.blockZ(),
+                            substation.internalSourceEnabled(), substation.supplyType(), substation.nominalVoltageV(),
+                            substation.acFrequencyHz(), substation.currentLimitA(), substation.internalResistanceOhms(),
+                            substation.maximumVoltageMultiplier()));
+            settings.railSectionBindings().forEach((rail, section) ->
+                    MTR4Physics.LOGGER.info("Electrical rail binding loaded: {} -> {}", rail, section));
         } catch (IOException exception) {
             settings = new WorldPhysicsSettings();
             store = null; // Preserve the unreadable file; do not overwrite it with defaults on shutdown.
