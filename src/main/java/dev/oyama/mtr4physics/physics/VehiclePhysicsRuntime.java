@@ -529,7 +529,7 @@ public final class VehiclePhysicsRuntime {
                     }
                     perCarMotorCurrent.add(currentA);
                 }
-                VehicleStateApi.publish(runtimeVehicleId, electrical.voltageV(),
+                VehicleStateApi.publish(Long.parseLong(runtimeVehicleId), electrical.voltageV(),
                         perCarMotorCurrent, pneumatic.brakePipeKpa(),
                         pneumatic.mainReservoirKpa(), pneumatic.brakeCylinderKpa());
             }
