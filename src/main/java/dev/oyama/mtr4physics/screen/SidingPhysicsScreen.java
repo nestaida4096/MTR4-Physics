@@ -116,9 +116,9 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         addChild(new ClickableWidget(button(left, top + 184, fieldWidth, 20,
                 "mtr4physics.gui.acoustic_parameters", ignored -> openAcousticEditor())));
         addChild(new ClickableWidget(button(left, top + 214, fieldWidth, 20,
-                "mtr4physics.gui.electrical_settings", ignored ->
+                "mtr4physics.gui.vehicle_compatibility", ignored ->
                 MinecraftClient.getInstance().openScreen(new Screen(
-                        new ElectricalSettingsScreen(previousScreen, siding.getId()))))));
+                        new VehicleCompatibilityScreen(previousScreen))))));
 
         addChild(new ClickableWidget(button(12, height - 34, 72, 20, "mtr4physics.gui.cancel", ignored -> onClose2())));
         addChild(new ClickableWidget(button(width / 2 - 50, height - 34, 100, 20, "mtr4physics.gui.save", ignored -> saveAndClose())));
