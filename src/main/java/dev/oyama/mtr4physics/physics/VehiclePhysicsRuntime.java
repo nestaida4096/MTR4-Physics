@@ -262,7 +262,7 @@ public final class VehiclePhysicsRuntime {
             return WorldPhysicsSettingsManager.getSubstations().values().stream()
                     .filter(s -> dimension.equals(s.dimension()))
                     .map(s -> Map.entry(s, Math.hypot(x - s.blockX(), z - s.blockZ())))
-                    .filter(e -> e.getValue() <= 128.0)
+                    .filter(e -> e.getValue() <= ElectricalSystemModel.DEFAULT_SUBSTATION_COVERAGE_BLOCKS)
                     .min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
         } catch (ReflectiveOperationException | RuntimeException e) { return null; }
     }

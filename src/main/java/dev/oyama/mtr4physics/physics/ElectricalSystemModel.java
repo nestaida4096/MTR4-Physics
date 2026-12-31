@@ -85,11 +85,18 @@ public final class ElectricalSystemModel {
                                double tractionPowerFactor) {
     }
 
-    /** Voltage factor for a train supplied by the nearest substation. Coverage ends at 128 blocks. */
+    /** Default horizontal supply radius. One Minecraft block is treated as one metre. */
+    public static final double DEFAULT_SUBSTATION_COVERAGE_BLOCKS = 2_000.0;
+
+    /**
+     * Distance-related line-voltage factor for the nearest substation.
+     * The nominal voltage is reduced by up to 20% at the default coverage edge;
+     * outside the coverage radius the substation is not a valid supply.
+     */
     public static double proximityVoltageFactor(double distanceBlocks) {
-        if (!Double.isFinite(distanceBlocks) || distanceBlocks < 0) return 0;
-        if (distanceBlocks > 128.0) return 0;
-        return Math.max(0.2, 1.0 - distanceBlocks / 160.0);
+        if (!Double.isFinite(distanceBlocks) || distanceBlocks < 0
+                || distanceBlocks > DEFAULT_SUBSTATION_COVERAGE_BLOCKS) return 0;
+        return 1.0 - 0.2 * distanceBlocks / DEFAULT_SUBSTATION_COVERAGE_BLOCKS;
     }
 
     private ElectricalSystemModel() {
