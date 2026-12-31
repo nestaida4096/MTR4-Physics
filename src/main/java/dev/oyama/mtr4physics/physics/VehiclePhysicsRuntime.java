@@ -521,6 +521,10 @@ public final class VehiclePhysicsRuntime {
                             runtimeState.mainReservoirPressurePa + pressureRise);
                 }
                 runtimeState.audioBrakePressurePa = brakePa;
+                runtimeState.sound = new SoundEventModel.Intensities(
+                        runtimeState.sound.railJoint(), runtimeState.compressorRunning ? 0.55 : 0,
+                        runtimeState.sound.brakeExhaust(), runtimeState.sound.suspension(),
+                        runtimeState.sound.stopImpact(), runtimeState.sound.flangeSqueal());
 
                 double curveRadius = estimateCurveRadius(vehicle, railProgress);
                 double speedForAudio = Math.max(0, candidateMps);
@@ -666,11 +670,17 @@ public final class VehiclePhysicsRuntime {
                                              double railProgress, List<CarPhysicsConfig> cars) {
         RuntimeState state = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
         double brakePressure = cars.stream().mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).sum();
+        double curveRadius = estimateCurveRadius(vehicle, railProgress);
+        double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
+                Math.max(0, speedMps), curveRadius, 0);
         SoundEventModel.Input input = new SoundEventModel.Input(
                 Math.max(0, speedMps), Math.max(0, state.previousSpeedMps),
                 Math.max(0, railProgress), brakePressure, state.previousBrakePressureKpa,
-                0, 0, 0, 10_000, speedMps < 0.01, state.previousSpeedMps > 0.1
+                state.mainReservoirPressurePa / 1000.0,
+                state.previousMainReservoirPressureKpa, lateralAcceleration, curveRadius,
+                speedMps < 0.01, state.previousSpeedMps > 0.1
         );
+        state.previousMainReservoirPressureKpa = state.mainReservoirPressurePa / 1000.0;
         state.sound = SoundEventModel.evaluate(input);
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
@@ -850,6 +860,7 @@ public final class VehiclePhysicsRuntime {
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
         private double previousBrakePressureKpa;
+        private double previousMainReservoirPressureKpa = 850.0;
         private double audioBrakePressurePa;
         private PneumaticPressureModel.State pneumaticState = PneumaticPressureModel.initialState();
         private double mainReservoirPressurePa = 850_000;
