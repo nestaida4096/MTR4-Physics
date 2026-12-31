@@ -56,6 +56,20 @@ public final class BveMotorNoiseExporter {
         Files.writeString(directory.resolve("sound.cfg"), sound, StandardCharsets.UTF_8);
     }
 
+    public static void main(String[] args) throws IOException {
+        Path output = args.length > 0 ? Path.of(args[0]) : Path.of("build", "bve-motor-noise");
+        double voltage = args.length > 1 ? Double.parseDouble(args[1]) : 1500;
+        double tractionCurrent = args.length > 2 ? Double.parseDouble(args[2]) : 420;
+        double regenerativeCurrent = args.length > 3 ? Double.parseDouble(args[3]) : -300;
+        var acoustics = java.util.List.of(dev.oyama.mtr4physics.physics.CarAcousticConfig.defaults());
+        var power = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
+                0, 0, 0, 10_000, 65_000, .28, 0, acoustics, voltage, tractionCurrent);
+        var brake = new PhysicalPcmSynthesizer.State(18, .43, 25, 0, 0, 0, 0,
+                0, 0, 0, 10_000, 65_000, .28, 0, acoustics, voltage, regenerativeCurrent);
+        export(output, power, brake, 44100, 3.0);
+        System.out.println("BVE5/6 motor-noise pack written to " + output.toAbsolutePath());
+    }
+
     private static void writeTable(Path path, PhysicalPcmSynthesizer.State state,
                                    boolean power, boolean volume) throws IOException {
         double referenceSpeedKmh = Math.max(1.0, state.speedMps() * 3.6);
