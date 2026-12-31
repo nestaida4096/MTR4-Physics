@@ -54,11 +54,19 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
             for (int i = 0; i < count; i++) {
                 String id = buf.readString(128);
                 boolean ac = buf.readBoolean();
+                double voltage = buf.readDouble();
+                double frequency = buf.readDouble();
+                double resistance = buf.readDouble();
+                double currentLimit = buf.readDouble();
+                double absorption = buf.readDouble();
+                double maxMultiplier = buf.readDouble();
+                boolean internalSourceEnabled = buf.readBoolean();
+                String dimension = buf.readString(128);
+                int blockX = buf.readInt(), blockY = buf.readInt(), blockZ = buf.readInt();
                 substations.put(id, new ElectricalSystemModel.Substation(id,
                         ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
-                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                        buf.readDouble(), buf.readDouble(), buf.readBoolean(), buf.readString(128),
-                        buf.readInt(), buf.readInt(), buf.readInt()));
+                        voltage, frequency, resistance, currentLimit, absorption, maxMultiplier,
+                        dimension, blockX, blockY, blockZ, internalSourceEnabled));
             }
             client.execute(() -> SUBSTATIONS = Map.copyOf(substations));
         });
