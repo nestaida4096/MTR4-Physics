@@ -90,6 +90,24 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    /** Compact state description used by the stopped-train diagnostics. */
+    public static String describeVehicleState(Object vehicle) {
+        try {
+            Object extra = read(vehicle, "vehicleExtraData");
+            return "vehicle=" + read(vehicle, "id")
+                    + " side=" + (Boolean.TRUE.equals(read(vehicle, "isClientside")) ? "client" : "server")
+                    + " powerLevel=" + invoke(extra, "getPowerLevel")
+                    + " siding=" + invoke(extra, "getSidingId")
+                    + " speedMPerMs=" + read(vehicle, "speed")
+                    + " railProgress=" + read(vehicle, "railProgress")
+                    + " stoppingPoint=" + invoke(extra, "getStoppingPoint")
+                    + " manual=" + invoke(vehicle, "isCurrentlyManual");
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            return "stateUnavailable=" + exception.getClass().getSimpleName()
+                    + ":" + String.valueOf(exception.getMessage());
+        }
+    }
+
     private static void electricalDiagnostic(String vehicleId, String pattern, Object... args) {
         long now = System.currentTimeMillis();
         Long previous = ELECTRICAL_DIAGNOSTIC_TIMES.put(vehicleId, now);
