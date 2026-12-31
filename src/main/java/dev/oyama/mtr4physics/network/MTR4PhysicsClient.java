@@ -25,6 +25,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
     private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
     private static volatile Map<String, String> RAIL_BINDINGS = Map.of();
     private static volatile Map<String, ElectricalSystemModel.VehicleCompatibility> VEHICLE_PROFILES = Map.of();
+    private static volatile Map<String, ElectricalSystemModel.Substation> SUBSTATIONS = Map.of();
 
     @Override
     public void onInitializeClient() {
@@ -44,6 +45,19 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                     + "_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
             client.execute(() -> MinecraftClient.getInstance().openScreen(
                     new Screen(new ElectricalSettingsScreen(null, sectionId))));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.SUBSTATION_SYNC, (client, handler, buf, responseSender) -> {
+            int count = Math.max(0, Math.min(4096, buf.readVarInt()));
+            java.util.Map<String, ElectricalSystemModel.Substation> substations = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < count; i++) {
+                String id = buf.readString(128);
+                boolean ac = buf.readBoolean();
+                substations.put(id, new ElectricalSystemModel.Substation(id,
+                        ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
+                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                        buf.readDouble(), buf.readDouble()));
+            }
+            client.execute(() -> SUBSTATIONS = Map.copyOf(substations));
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.VEHICLE_COMPATIBILITY_SYNC, (client, handler, buf, responseSender) -> {
             int count = Math.max(0, Math.min(4096, buf.readVarInt()));
@@ -117,6 +131,11 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
     }
 
     public static Map<String, String> railBindings() { return RAIL_BINDINGS; }
+    public static Map<String, ElectricalSystemModel.Substation> substations() { return SUBSTATIONS; }
+    public static void requestSubstations() {
+        if (ClientPlayNetworking.canSend(PhysicsNetworking.SUBSTATION_REQUEST))
+            ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_REQUEST, PacketByteBufs.create());
+    }
     public static Map<String, ElectricalSystemModel.VehicleCompatibility> vehicleProfiles() { return VEHICLE_PROFILES; }
     public static List<String> detectedVehicleIds() {
         return dev.oyama.mtr4physics.physics.VehicleTelemetryApi.getAllLatest().stream()
@@ -188,7 +207,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeDouble(substation.currentLimitA());
         buf.writeDouble(substation.regenerativeAbsorptionKw());
         buf.writeDouble(substation.maximumVoltageMultiplier());
-        ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);
+        ClientPlayNetworking.send(PhysicsNetworking.SUBSTATION_UPDATE, buf);\n        requestSubstations();
     }
 
     public static void deleteVehicleCompatibility(String vehicleId) {

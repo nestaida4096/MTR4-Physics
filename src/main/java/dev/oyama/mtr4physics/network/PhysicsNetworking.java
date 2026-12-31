@@ -33,6 +33,8 @@ public final class PhysicsNetworking {
     public static final Identifier ADAPTER_STATUS_SYNC = new Identifier(MTR4Physics.MOD_ID, "adapter_status_sync");
     public static final Identifier SUBSTATION_OPEN = new Identifier(MTR4Physics.MOD_ID, "substation_open");
     public static final Identifier SUBSTATION_UPDATE = new Identifier(MTR4Physics.MOD_ID, "substation_update");
+    public static final Identifier SUBSTATION_REQUEST = new Identifier(MTR4Physics.MOD_ID, "substation_request");
+    public static final Identifier SUBSTATION_SYNC = new Identifier(MTR4Physics.MOD_ID, "substation_sync");
     public static final Identifier VEHICLE_COMPATIBILITY_UPDATE = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_update");
     public static final Identifier VEHICLE_COMPATIBILITY_REQUEST = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_request");
     public static final Identifier VEHICLE_COMPATIBILITY_SYNC = new Identifier(MTR4Physics.MOD_ID, "vehicle_compatibility_sync");
@@ -54,6 +56,8 @@ public final class PhysicsNetworking {
                 broadcastElectricalStates(server);
             }
         });
+        ServerPlayNetworking.registerGlobalReceiver(SUBSTATION_REQUEST, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> sendSubstations(player)));
         ServerPlayNetworking.registerGlobalReceiver(SUBSTATION_UPDATE, (server, player, handler, buf, responseSender) -> {
             String sectionId = buf.readString(128);
             boolean ac = buf.readBoolean();
@@ -209,6 +213,24 @@ public final class PhysicsNetworking {
                 }
             });
         });
+    }
+
+    private static void sendSubstations(ServerPlayerEntity player) {
+        Map<String, ElectricalSystemModel.Substation> substations = WorldPhysicsSettingsManager.getSubstations();
+        PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        out.writeVarInt(Math.min(4096, substations.size()));
+        substations.entrySet().stream().limit(4096).forEach(entry -> {
+            var value = entry.getValue();
+            out.writeString(entry.getKey(), 128);
+            out.writeBoolean(value.supplyType() == ElectricalSystemModel.SupplyType.AC);
+            out.writeDouble(value.nominalVoltageV());
+            out.writeDouble(value.acFrequencyHz());
+            out.writeDouble(value.internalResistanceOhms());
+            out.writeDouble(value.currentLimitA());
+            out.writeDouble(value.regenerativeAbsorptionKw());
+            out.writeDouble(value.maximumVoltageMultiplier());
+        });
+        ServerPlayNetworking.send(player, SUBSTATION_SYNC, out);
     }
 
     private static void sendVehicleCompatibility(ServerPlayerEntity player) {

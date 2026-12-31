@@ -40,7 +40,7 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
 
     @Override
     protected void init2() {
-        super.init2();
+        super.init2();\n        if (sidingId == null) MTR4PhysicsClient.requestSubstations();
         String[] defaults = {
                 defaultSectionId, "1500", "50", "0.08", "3000", "500",
                 "1.15", "1000", "2000", "45", "65", "900", "1350", "1620"
@@ -64,6 +64,11 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                 MinecraftClient.getInstance().openScreen(new Screen(new VehicleCompatibilityScreen(previous)))) {{
             setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Per-vehicle profiles").data));
         }}));
+        if (sidingId == null) {
+            addChild(new ClickableWidget(new ButtonWidgetExtension(left + 205, 7, 190, 20, ignored -> loadSavedSubstation()) {{
+                setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Load saved values").data));
+            }}));
+        }
         addChild(new ClickableWidget(new ButtonWidgetExtension(left + 205, 30, 190, 20, ignored ->
                 MinecraftClient.getInstance().openScreen(new Screen(new RailSectionMappingScreen(previous)))) {{
             setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Manage rail section mappings").data));
@@ -94,6 +99,20 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                 ignored -> MinecraftClient.getInstance().openScreen(new Screen(previous))) {{
             setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal("Cancel").data));
         }}));
+    }
+
+    private void loadSavedSubstation() {
+        ElectricalSystemModel.Substation value = MTR4PhysicsClient.substations().get(defaultSectionId);
+        if (value == null) return;
+        fields[0].setText2(value.sectionId());
+        fields[1].setText2(Double.toString(value.nominalVoltageV()));
+        fields[2].setText2(Double.toString(value.acFrequencyHz()));
+        fields[3].setText2(Double.toString(value.internalResistanceOhms()));
+        fields[4].setText2(Double.toString(value.currentLimitA()));
+        fields[5].setText2(Double.toString(value.regenerativeAbsorptionKw()));
+        fields[6].setText2(Double.toString(value.maximumVoltageMultiplier()));
+        ac = value.supplyType() == ElectricalSystemModel.SupplyType.AC;
+        supplyMessage();
     }
 
     private void supplyMessage() {
