@@ -76,10 +76,14 @@ public final class PhysicalPcmSynthesizer {
         Resonator brakeValve=new Resonator(520+Math.min(650,pneumaticMassFlow*1800),2.6,rate);
         double suspensionBase=clampRange(16+Math.abs(s.lateralAccelerationMps2())*1.8
                 +Math.abs(s.lateralVelocityMps())*7,14,48);
-        Resonator[] suspensionModes={new Resonator(suspensionBase,2.2,rate),
-                new Resonator(suspensionBase*1.85,2.8,rate),
-                new Resonator(suspensionBase*3.3,3,rate),
-                new Resonator(95+speedNorm*30,2,rate)};
+        // Separate low-frequency bogie/body modes from measured-reference structural modes.
+        Resonator[] suspensionModes={new Resonator(18+speedNorm*5,2.8,rate),
+                new Resonator(31+speedNorm*8,3.2,rate),
+                new Resonator(54+speedNorm*9,4.8,rate),
+                new Resonator(118+speedNorm*14,5.2,rate),
+                new Resonator(441+speedNorm*18,4.2,rate),
+                new Resonator(528+speedNorm*22,4.5,rate),
+                new Resonator(592+speedNorm*25,4.0,rate)};
         double bogieZ=0,bogieV=0,bodyZ=0,bodyV=0;
         double bogieMass=meanBogieMass(s.carAcoustics());
         double bodyMass=Math.max(10_000.0,s.normalForceN()/9.80665/s.carAcoustics().size());
@@ -98,9 +102,12 @@ public final class PhysicalPcmSynthesizer {
                 new Resonator(flangeBaseModes[3],1.8,rate),
                 new Resonator(flangeBaseModes[4],2.0,rate)};
         double rollLow=0,rollMid=0,brakeLow=0,compressorLow=0;
-        double flangeContactLow=0, flangeContactSlow=0, flangeLowpass=0;
+        double previousFlangeForce=0,previousFlangeTexture=0,flangeLowpass=0;
         double flangeLowpassAlpha=1.0-Math.exp(-2.0*Math.PI*1900.0/rate);
-        double suspensionRoughLow=0,suspensionRoughMid=0,flangeSlipEnvelope=0;
+        int[] flangeReflectionSamples={(int)(rate*.031),(int)(rate*.047),(int)(rate*.079),(int)(rate*.113)};
+        double[] flangeReflectionGains={.48,.28,.16,.08};
+        double[] flangeDelay=new double[flangeReflectionSamples[3]+1];
+        double suspensionRoughLow=0,suspensionRoughMid=0;
         List<Double> axleOffsets=new java.util.ArrayList<>();
         for(int car=0;car<s.carAcoustics().size();car++){
             final double carOffset=car*20.0;
@@ -209,12 +216,17 @@ public final class PhysicalPcmSynthesizer {
                     int roughnessSources=0;
                     for(int car=0;car<s.carAcoustics().size();car++){
                         for(double bogieCentre:s.carAcoustics().get(car).bogieCentersM()){
-                            roughnessSample+=spatialNoiseAt(distance+car*20.0+bogieCentre,0x51A7L+car,0.012);
+                            double x=distance+car*20.0+bogieCentre;
+                            double profile=.34*Math.sin(2*Math.PI*x/.60)
+                                    +.24*Math.sin(2*Math.PI*x/.31+.7)
+                                    +.16*Math.sin(2*Math.PI*x/.14+1.4)
+                                    +.26*spatialNoiseAt(x,0x51A7L+car,.045);
+                            roughnessSample+=profile;
                             roughnessSources++;
                         }
                     }
                     roughnessSample/=Math.max(1,roughnessSources);
-                    double trackZ=roughnessSample*.0012;
+                    double trackZ=roughnessSample*.00042;
                     double trackV=(trackZ-previousTrackZ)/dt; previousTrackZ=trackZ;
                     suspensionRoughLow+=.035*(roughnessSample-suspensionRoughLow);
                     suspensionRoughMid+=.18*(roughnessSample-suspensionRoughMid);
@@ -230,49 +242,61 @@ public final class PhysicalPcmSynthesizer {
                     bodyV+=bodyA*dt; bodyZ+=bodyV*dt;
                     // Excite damped body/bogie modes with filtered track input and measured lateral motion.
                     double bodyInput=accel*.32+s.lateralVelocityMps()*1.8+s.lateralDisplacementM()*9;
-                    double modalInput=bodyInput*.45+roughnessDrive*.16
-                            +(bogieA*.012+bodyA*.035);
+                    double modalInput=bodyInput*.32+roughnessDrive*.24
+                            +(bogieA*.018+bodyA*.055);
                     double response=0;
-                    for(int k=0;k<4;k++){
-                        suspensionModes[k].retune(suspensionBase*(1+k*.92)
-                                +Math.abs(bogieA)*.08+Math.abs(bodyA)*.04);
-                        response+=suspensionModes[k].step(modalInput/(k+1.0));
+                    double[] modeBase={18+speedNorm*5,31+speedNorm*8,54+speedNorm*9,
+                            118+speedNorm*14,441+speedNorm*18,528+speedNorm*22,592+speedNorm*25};
+                    for(int k=0;k<suspensionModes.length;k++){
+                        suspensionModes[k].retune(modeBase[k]+Math.min(24,Math.abs(bogieA)*.012
+                                +Math.abs(bodyA)*.018));
+                        double modeWeight=k<2?.85:(k<4?.62:.22);
+                        response+=modeWeight*suspensionModes[k].step(modalInput/(1.0+k*.28));
                     }
-                    v=.52*response+.16*(bogieA*.012+bodyA*.035);
+                    v=.62*response+.24*(bogieA*.018+bodyA*.055);
                 }
                 case FLANGE -> {
                     if(squeal>.001){
-                        // Irregular friction-force variation excites broad, low-Q wheel/rail contact modes.
-                        // This is a metallic rubbing spectrum, not a bank of audible sine oscillators.
-                        double contactForce=noiseAt(i,0xF1A6E5L);
-                        flangeContactLow+=.018*(contactForce-flangeContactLow);
-                        flangeContactSlow+=.0025*(contactForce-flangeContactSlow);
-                        double stickSlip=(contactForce-flangeContactLow)*.72
-                                +(flangeContactLow-flangeContactSlow)*.85;
-                        double frictionForce=s.friction()*s.normalForceN()
-                                *Math.tanh(creepage/.08);
-                        double frictionPower=frictionForce*Math.abs(creepage);
+                        // Contact excitation follows creepage, a Stribeck-like friction law and
+                        // wheel/rail microtexture, rather than independent per-sample random noise.
+                        double texture=.62*spatialNoiseAt(distance,0xF1A6E5L,.0018)
+                                +.38*spatialNoiseAt(distance,0xF1A6E6L,.00073);
+                        double textureRate=(texture-previousFlangeTexture)/dt;
+                        previousFlangeTexture=texture;
+                        double slipSpeed=Math.abs(creepage)*(1.0+.12*texture);
+                        double muStatic=Math.max(s.friction(),.04);
+                        double muKinetic=muStatic*.72;
+                        double muDynamic=muKinetic+(muStatic-muKinetic)
+                                *Math.exp(-slipSpeed/.055)+.018*texture;
+                        double contactLoad=s.normalForceN()*(1.0+.10*texture);
+                        double frictionForce=muDynamic*contactLoad*Math.tanh(creepage/.045);
+                        double frictionPower=Math.abs(frictionForce*creepage);
                         double frictionDrive=clamp(frictionPower/1_800.0);
-                        double loadFactor=Math.sqrt(Math.max(0,wheelLoad));
-                        double speedShift=1.0+Math.min(.12,speedNorm*.08+creepage*.025);
-                        double irregularity=1.0+.16*Math.sin(2*Math.PI*(1.1+wheelHz*.07)*t)
-                                +.07*Math.sin(2*Math.PI*(2.3+wheelHz*.11)*t+1.2);
-                        double excitation=stickSlip*(.20+.80*frictionDrive)*loadFactor*irregularity;
+                        double forceVariation=(frictionForce-previousFlangeForce)
+                                /Math.max(1.0,s.normalForceN());
+                        previousFlangeForce=frictionForce;
+                        double contactExcitation=clampRange(forceVariation*135.0
+                                +textureRate*.000018,-1.0,1.0);
+                        double speedShift=1.0+Math.min(.12,speedNorm*.08+Math.abs(creepage)*.025);
                         double metallic=0;
-                        double[] weights={1.0,.58,.30,.12,.035};
+                        double[] weights={1.0,.72,.46,.22,.09};
                         for(int k=0;k<flangeModes.length;k++){
-                            double modalDrift=1.0+speedShift*.015
-                                    +.012*Math.sin(2*Math.PI*(.22+k*.09)*t+k*.61);
+                            double modalDrift=1.0+speedShift*.012
+                                    +.008*Math.sin(2*Math.PI*(.22+k*.09)*t+k*.61);
                             flangeModes[k].retune(flangeBaseModes[k]*modalDrift);
-                            metallic+=weights[k]*flangeModes[k].step(excitation);
+                            metallic+=weights[k]*flangeModes[k].step(contactExcitation);
                         }
-                        // Low-frequency friction body is dominant; upper partials are restrained.
-                        double envelope=squeal*(.22+.78*frictionDrive);
-                        double rawMetal=envelope*(.58*metallic+.10*stickSlip);
-                        // Suppress residual high-frequency excitation while preserving the low-mid
-                        // metallic friction body heard in the tunnel reference.
+                        double envelope=squeal*(.30+.70*frictionDrive)*Math.sqrt(Math.max(0,wheelLoad));
+                        double rawMetal=envelope*(.72*metallic+.035*contactExcitation);
                         flangeLowpass+=flangeLowpassAlpha*(rawMetal-flangeLowpass);
-                        v=flangeLowpass;
+                        int write=i%flangeDelay.length;
+                        flangeDelay[write]=flangeLowpass;
+                        double reflected=0;
+                        for(int k=0;k<flangeReflectionSamples.length;k++){
+                            int read=(write-flangeReflectionSamples[k]+flangeDelay.length)%flangeDelay.length;
+                            reflected+=flangeReflectionGains[k]*flangeDelay[read];
+                        }
+                        v=.78*flangeLowpass+.22*reflected;
                     }
                 }
             }
