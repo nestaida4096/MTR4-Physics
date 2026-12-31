@@ -23,6 +23,9 @@ public final class ElectricalRuntime {
     private static final Map<String, Boolean> REGENERATION_LATCH = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.VehicleState> STATES = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.SectionState> SECTIONS = new ConcurrentHashMap<>();
+    private static final Map<String, ElectricalTelemetry> TELEMETRY = new ConcurrentHashMap<>();
+
+    public record ElectricalTelemetry(double voltageV, double currentA, boolean available) {}
 
     private ElectricalRuntime() {}
 
@@ -89,6 +92,11 @@ public final class ElectricalRuntime {
                     continue;
                 }
                 var evaluated = ElectricalSystemModel.evaluate(substation, section, compatibility);
+                double netVehicleKw = demand.tractionPowerKw() - demand.regenerativePowerKw();
+                double vehicleCurrent = section.voltageV() > 1
+                        ? netVehicleKw * 1000.0 / section.voltageV() : 0;
+                TELEMETRY.put(demand.vehicleId(), new ElectricalTelemetry(
+                        section.voltageV(), vehicleCurrent, evaluated.supplyCompatible()));
                 boolean wasEnabled = REGENERATION_LATCH.getOrDefault(demand.vehicleId(), true);
                 boolean regenEnabled = wasEnabled
                         ? evaluated.regenerativeBrakingAvailable()
@@ -105,6 +113,8 @@ public final class ElectricalRuntime {
     public static void remove(String vehicleId) {
         LIVE.values().forEach(section -> section.remove(vehicleId));
         STATES.remove(vehicleId);
+        TELEMETRY.remove(vehicleId);
+        VehicleTelemetryApi.remove(vehicleId);
         COMPATIBILITY_IDS.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
         LAST_SEEN.remove(vehicleId);
@@ -119,6 +129,11 @@ public final class ElectricalRuntime {
         LAST_SEEN.remove(vehicleId);
         REGENERATION_LATCH.remove(vehicleId);
         STATES.put(vehicleId, unavailable());
+        TELEMETRY.put(vehicleId, new ElectricalTelemetry(0, 0, false));
+    }
+
+    public static ElectricalTelemetry telemetry(String vehicleId) {
+        return TELEMETRY.getOrDefault(vehicleId, new ElectricalTelemetry(0, 0, false));
     }
 
     public static ElectricalSystemModel.VehicleState state(String vehicleId) {
@@ -142,6 +157,8 @@ public final class ElectricalRuntime {
         LAST_SEEN.clear();
         REGENERATION_LATCH.clear();
         SECTIONS.clear();
+        TELEMETRY.clear();
+        VehicleTelemetryApi.clear();
     }
 
     private static ElectricalSystemModel.VehicleState unavailable() {
