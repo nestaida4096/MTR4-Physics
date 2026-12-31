@@ -98,9 +98,24 @@ public final class VehiclePhysicsRuntime {
                     tractionScale = 0;
                 }
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
-                    // Service braking remains pneumatic when regeneration is cut out.
+                    // The transition model below creates the short force gap before air pressure builds.
                     regenerativeKw = 0;
                 }
+            }
+
+            boolean regenerationAvailable = electricalState != null
+                    && electricalState.regenerativeBrakingAvailable();
+            double effectiveBrakeScale = brakeScale;
+            if (powerLevel < 0 && powerLevel > -8) {
+                BrakeTransitionModel.Output brakeBlend = BrakeTransitionModel.advance(
+                        runtimeState.brakeTransitionState, brakeScale, regenerationAvailable,
+                        0.35, elapsedMillis / 1000.0);
+                // During cut-out, total brake force briefly drops before pneumatic
+                // pressure catches up. This is the intended longitudinal impulse.
+                effectiveBrakeScale = brakeBlend.totalBrakeFraction();
+            } else {
+                BrakeTransitionModel.advance(runtimeState.brakeTransitionState, 0,
+                        regenerationAvailable, 0.35, elapsedMillis / 1000.0);
             }
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
@@ -109,7 +124,7 @@ public final class VehiclePhysicsRuntime {
                         tractionEnabled, car.motorType(), car.massKg(),
                         tractionEnabled ? car.motorPowerKwPerMotor() * tractionScale : 0,
                         tractionEnabled ? car.motorsPerBogie() : 0,
-                        car.bogieCount(), brakeScale * car.brakeCylinderPressureKpa(),
+                        car.bogieCount(), effectiveBrakeScale * car.brakeCylinderPressureKpa(),
                         car.acoustics()));
             }
 
@@ -364,6 +379,7 @@ public final class VehiclePhysicsRuntime {
 
     private static final class RuntimeState {
         private final AtoController.State atoState = new AtoController.State();
+        private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
         private double previousBrakePressureKpa;
         private double audioBrakePressurePa;
