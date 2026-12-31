@@ -104,7 +104,7 @@ public abstract class VehiclePhysicsMixin {
     @Inject(method = "startUp", at = @At("TAIL"), remap = false, require = 0)
     private void mtr4physics$diagnoseStartupTail(CallbackInfo ci) {
         try {
-            int doorCooldown = findField(getClass(), "doorCooldown").getInt(this);
+            long doorCooldown = findField(getClass(), "doorCooldown").getLong(this);
             double speed = findField(getClass(), "speed").getDouble(this);
             double progress = findField(getClass(), "railProgress").getDouble(this);
             dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
