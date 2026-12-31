@@ -5,17 +5,42 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VehicleStateApiTest {
-    @Test void exposesVoltagePerCarCurrentAndPneumaticPressures() {
-        VehicleStateApi.publish("train-42", 1500, List.of(12.5, -8.0, 0.0),
+    public static final class FakeVehicleWrapper {
+        private final long id;
+        public FakeVehicleWrapper(long id) { this.id = id; }
+        public long getId() { return id; }
+    }
+
+    @Test void exposesVoltagePerCarCurrentAndPneumaticPressuresWithLongId() {
+        long vehicleId = 9_007_199_254_741_117L; // Greater than JavaScript's exact integer range.
+        VehicleStateApi.publish(vehicleId, 1500, List.of(12.5, -8.0, 0.0),
                 480, 820, 210);
-        var first = VehicleStateApi.getState("train-42", 0).orElseThrow();
+        var first = VehicleStateApi.getState(vehicleId, 0).orElseThrow();
+        assertEquals(vehicleId, first.vehicleId());
         assertEquals(1500, first.contactLineVoltageV());
         assertEquals(12.5, first.motorCurrentA());
         assertEquals(480, first.brakePipePressureKpa());
         assertEquals(820, first.mainReservoirPressureKpa());
         assertEquals(210, first.brakeCylinderPressureKpa());
-        assertEquals(-8.0, VehicleStateApi.getMotorCurrentA("train-42", 1).orElseThrow());
-        assertTrue(VehicleStateApi.getState("train-42", 3).isEmpty());
-        VehicleStateApi.remove("train-42");
+        assertEquals(-8.0, VehicleStateApi.getMotorCurrentA(vehicleId, 1).orElseThrow());
+        assertTrue(VehicleStateApi.getState(vehicleId, 3).isEmpty());
+
+        var fromWrapper = VehicleStateJcmApi.getState(new FakeVehicleWrapper(vehicleId), 1);
+        assertNotNull(fromWrapper);
+        assertEquals(vehicleId, fromWrapper.vehicleId());
+        assertEquals(-8.0, fromWrapper.motorCurrentA());
+        assertNull(VehicleStateJcmApi.getState(new FakeVehicleWrapper(vehicleId), 3));
+        VehicleStateApi.remove(vehicleId);
+    }
+
+    @Test void acceptsRemoteSnapshotsForClientScripts() {
+        long vehicleId = Long.MIN_VALUE + 12345;
+        var snapshot = new VehicleStateApi.Snapshot(vehicleId, 123456L, 750,
+                List.of(3.25, -1.5), 500, 840, 180);
+        VehicleStateApi.receiveRemote(snapshot);
+        assertEquals(vehicleId, VehicleStateApi.getState(vehicleId, 1).orElseThrow().vehicleId());
+        assertEquals(-1.5, VehicleStateJcmApi.getState(new FakeVehicleWrapper(vehicleId), 1).motorCurrentA());
+        VehicleStateApi.clearRemote();
+        assertTrue(VehicleStateApi.getState(vehicleId, 0).isEmpty());
     }
 }
