@@ -79,7 +79,13 @@ public final class PhysicsNetworking {
                             voltage, ac ? frequency : 0, resistance, currentLimit, absorption, maxMultiplier,
                             dimension, blockX, blockY, blockZ, internalSourceEnabled);
                     WorldPhysicsSettingsManager.putSubstation(substation);
-                    MTR4Physics.LOGGER.info("Saved placed substation configuration {}", sectionId);
+                    MTR4Physics.LOGGER.info(
+                            "Saved placed substation configuration: id={} dimension={} pos=({}, {}, {}) sourceEnabled={} type={} voltage={}V frequency={}Hz resistance={}ohm currentLimit={}A regenAbsorption={}kW maxVoltageMultiplier={} totalSubstations={}",
+                            sectionId, substation.dimension(), substation.blockX(), substation.blockY(), substation.blockZ(),
+                            substation.internalSourceEnabled(), substation.supplyType(), substation.nominalVoltageV(),
+                            substation.acFrequencyHz(), substation.internalResistanceOhms(), substation.currentLimitA(),
+                            substation.regenerativeAbsorptionKw(), substation.maximumVoltageMultiplier(),
+                            WorldPhysicsSettingsManager.getSubstations().size());
                 } catch (IOException | RuntimeException exception) {
                     MTR4Physics.LOGGER.error("Could not save placed substation " + sectionId, exception);
                 }
@@ -295,9 +301,25 @@ public final class PhysicsNetworking {
                 }).toList();
         if (++electricalDiagnosticsTick >= 20) {
             electricalDiagnosticsTick = 0;
-            MTR4Physics.LOGGER.info("Electrical telemetry sync: serverSnapshots={}, players={}, electricalSections={}, activeVehicles={}",
+            var substations = WorldPhysicsSettingsManager.getSubstations();
+            var bindings = WorldPhysicsSettingsManager.getRailSectionBindings();
+            MTR4Physics.LOGGER.info(
+                    "Electrical system diagnostics: telemetrySnapshots={} players={} configuredSubstations={} railBindings={} liveDemandSections={} liveDemands={} solvedElectricalSections={} vehicleStates={} externalAdapters={}",
                     snapshots.size(), server.getPlayerManager().getPlayerList().size(),
-                    ElectricalRuntime.sectionSnapshots().size(), ElectricalRuntime.vehicleSnapshots().size());
+                    substations.size(), bindings.size(), ElectricalRuntime.liveSectionCount(),
+                    ElectricalRuntime.liveDemandCount(), ElectricalRuntime.sectionSnapshots().size(),
+                    ElectricalRuntime.vehicleSnapshots().size(),
+                    dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.getStatuses().size());
+            substations.forEach((id, substation) ->
+                    MTR4Physics.LOGGER.info(
+                            "Electrical substation status: id={} dimension={} pos=({}, {}, {}) sourceEnabled={} supply={} voltage={}V frequency={}Hz currentLimit={}A",
+                            id, substation.dimension(), substation.blockX(), substation.blockY(), substation.blockZ(),
+                            substation.internalSourceEnabled(), substation.supplyType(), substation.nominalVoltageV(),
+                            substation.acFrequencyHz(), substation.currentLimitA()));
+            bindings.forEach((rail, section) ->
+                    MTR4Physics.LOGGER.info("Electrical binding status: {} -> {} configured={}",
+                            rail, section, substations.containsKey(section)
+                                    || dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.providesSection(section)));
         }
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
