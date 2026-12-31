@@ -29,6 +29,8 @@ public final class PhysicsNetworking {
     public static final Identifier RAIL_BINDING_UPDATE = new Identifier(MTR4Physics.MOD_ID, "rail_binding_update");
     public static final Identifier ADAPTER_STATUS_REQUEST = new Identifier(MTR4Physics.MOD_ID, "adapter_status_request");
     public static final Identifier ADAPTER_STATUS_SYNC = new Identifier(MTR4Physics.MOD_ID, "adapter_status_sync");
+    public static final Identifier SUBSTATION_OPEN = new Identifier(MTR4Physics.MOD_ID, "substation_open");
+    public static final Identifier SUBSTATION_UPDATE = new Identifier(MTR4Physics.MOD_ID, "substation_update");
     private static final int MAX_CARS = 64;
     private static int electricalSyncTick;
 
@@ -45,6 +47,28 @@ public final class PhysicsNetworking {
                 electricalSyncTick = 0;
                 broadcastElectricalStates(server);
             }
+        });
+        ServerPlayNetworking.registerGlobalReceiver(SUBSTATION_UPDATE, (server, player, handler, buf, responseSender) -> {
+            String sectionId = buf.readString(128);
+            boolean ac = buf.readBoolean();
+            double voltage = buf.readDouble();
+            double frequency = buf.readDouble();
+            double resistance = buf.readDouble();
+            double currentLimit = buf.readDouble();
+            double absorption = buf.readDouble();
+            double maxMultiplier = buf.readDouble();
+            server.execute(() -> {
+                if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
+                try {
+                    ElectricalSystemModel.Substation substation = new ElectricalSystemModel.Substation(
+                            sectionId, ac ? ElectricalSystemModel.SupplyType.AC : ElectricalSystemModel.SupplyType.DC,
+                            voltage, ac ? frequency : 0, resistance, currentLimit, absorption, maxMultiplier);
+                    WorldPhysicsSettingsManager.putSubstation(substation);
+                    MTR4Physics.LOGGER.info("Saved placed substation configuration {}", sectionId);
+                } catch (IOException | RuntimeException exception) {
+                    MTR4Physics.LOGGER.error("Could not save placed substation " + sectionId, exception);
+                }
+            });
         });
         ServerPlayNetworking.registerGlobalReceiver(ADAPTER_STATUS_REQUEST,
                 (server, player, handler, buf, responseSender) -> server.execute(() -> sendAdapterStatuses(player)));
