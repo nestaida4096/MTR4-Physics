@@ -50,7 +50,7 @@ class ElectricalSystemModelTest {
                 List.of(new ElectricalSystemModel.VehicleDemand("train-a", 0, 500)));
         var compatibility = new ElectricalSystemModel.VehicleCompatibility(
                 ElectricalSystemModel.SupplyType.DC, 900, 1800,
-                0, 0, 800, 850, 1520);
+                0, 0, 800, 850, 1500);
         var state = ElectricalSystemModel.evaluate(substation, section, compatibility);
         assertTrue(state.sivAvailable());
         assertFalse(state.regenerativeBrakingAvailable());
