@@ -224,11 +224,14 @@ public final class VehiclePhysicsRuntime {
         Object pathObject;
         try {
             pathObject = read(vehicleExtraData, "immutablePath");
-            if (pathObject instanceof Iterable<?> path) {
-                for (Object pathData : path) {
+            if (pathObject instanceof List<?> path) {
+                for (int i = 0; i < path.size(); i++) {
+                    Object pathData = path.get(i);
                     double start = ((Number) invoke(pathData, "getStartDistance")).doubleValue();
                     double end = ((Number) invoke(pathData, "getEndDistance")).doubleValue();
-                    if (railProgress >= start && (railProgress < end || pathData == ((java.util.List<?>) pathObject).get(((java.util.List<?>) pathObject).size() - 1) && railProgress <= end)) {
+                    boolean inSegment = railProgress >= start
+                            && (railProgress < end || i == path.size() - 1 && railProgress <= end);
+                    if (inSegment) {
                         boolean reverse = Boolean.TRUE.equals(read(pathData, "reversePositions"));
                         String hexId = String.valueOf(invoke(pathData, "getHexId", boolean.class, reverse));
                         String railKey = "rail:" + hexId;
