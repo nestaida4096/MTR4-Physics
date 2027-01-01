@@ -210,6 +210,90 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+
+    /**
+     * MTR can retain a previous stop reservation after the vehicle has already
+     * passed it. Its cooldown path then takes min(previousStop, pathStop), which
+     * can force railProgress backwards. Re-evaluate the blocked-rail distance
+     * instead of reusing a reservation that is behind the server vehicle.
+     */
+    public static void clearStaleAutomaticStopReservation(Object vehicle) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) return;
+
+            double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            Object extra = read(vehicle, "vehicleExtraData");
+            double previousStop = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
+            if (!AutomaticStopTargetReconciliation.isStaleReservation(
+                    false, progress, previousStop)) return;
+
+            Field cooldown = findField(vehicle.getClass(), "stoppingCooldown");
+            Class<?> type = cooldown.getType();
+            if (type == long.class) {
+                cooldown.setLong(vehicle, 0L);
+            } else if (type == int.class) {
+                cooldown.setInt(vehicle, 0);
+            } else if (type == short.class) {
+                cooldown.setShort(vehicle, (short) 0);
+            } else if (type == byte.class) {
+                cooldown.setByte(vehicle, (byte) 0);
+            } else if (Number.class.isAssignableFrom(type)) {
+                cooldown.set(vehicle, 0);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // The native MTR movement path remains authoritative if a field is unavailable.
+        }
+    }
+
+    /**
+     * getPathStoppingPoint() may compute its return value using the previous
+     * ATO stop index, then update that index afterwards. If that old value is
+     * already behind the vehicle, select the next future platform boundary
+     * from the current immutable path.
+     */
+    public static double reconcileAutomaticPathStoppingPoint(
+            Object vehicle, double computedStoppingPoint) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) {
+                return computedStoppingPoint;
+            }
+
+            double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            if (!Double.isFinite(progress) || !Double.isFinite(computedStoppingPoint)
+                    || computedStoppingPoint >= progress - 1.0E-6) {
+                return computedStoppingPoint;
+            }
+
+            Object extra = read(vehicle, "vehicleExtraData");
+            Object pathObject = read(extra, "immutablePath");
+            if (!(pathObject instanceof List<?> path) || path.isEmpty()) {
+                return computedStoppingPoint;
+            }
+
+            List<Double> futureStops = new ArrayList<>();
+            for (Object pathData : path) {
+                long dwellTime = ((Number) invoke(pathData, "getDwellTime")).longValue();
+                if (dwellTime > 0) {
+                    futureStops.add(((Number) invoke(pathData, "getEndDistance")).doubleValue());
+                }
+            }
+
+            double totalDistance = ((Number) invoke(extra, "getTotalDistance")).doubleValue();
+            int repeatIndex = ((Number) invoke(extra, "getRepeatIndex2")).intValue();
+            double railLength = ((Number) invoke(extra, "getRailLength")).doubleValue();
+            double vehicleLength = ((Number) invoke(extra, "getTotalVehicleLength")).doubleValue();
+            double journeyEnd = totalDistance
+                    - (repeatIndex > 0 ? 0 : (railLength - vehicleLength) / 2.0);
+
+            return AutomaticStopTargetReconciliation.nextForwardStop(
+                    false, progress, computedStoppingPoint, futureStops, journeyEnd);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return computedStoppingPoint;
+        }
+    }
+
     /**
      * MTR's stopped-station path uses exact PathData start-distance equality.
      * Normalize only when both the vehicle and MTR target are within tolerance

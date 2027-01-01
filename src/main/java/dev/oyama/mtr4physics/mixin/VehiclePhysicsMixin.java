@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.Coerce;
 
 /** Hooks the server-authoritative movement step in the pinned MTR core Vehicle. */
@@ -58,6 +59,13 @@ public abstract class VehiclePhysicsMixin {
             mtr4physics$speedAtStart = 0;
             mtr4physics$railProgressAtStart = 0;
         }
+        VehiclePhysicsRuntime.clearStaleAutomaticStopReservation(this);
+    }
+
+    @Inject(method = "getPathStoppingPoint", at = @At("RETURN"), cancellable = true, remap = false)
+    private void mtr4physics$reconcileAutomaticPathStoppingPoint(CallbackInfoReturnable<Double> cir) {
+        cir.setReturnValue(VehiclePhysicsRuntime.reconcileAutomaticPathStoppingPoint(
+                this, cir.getReturnValue()));
     }
 
     @Inject(method = "simulateMoving", at = @At("TAIL"), remap = false)
