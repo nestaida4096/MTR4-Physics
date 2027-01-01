@@ -24,7 +24,6 @@ public final class VehiclePhysicsRuntime {
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> UNBOUND_RAILS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Map<String, Long> ELECTRICAL_DIAGNOSTIC_TIMES = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final ThreadLocal<Boolean> FORCE_MOTION_SYNC = new ThreadLocal<>();
 
     private VehiclePhysicsRuntime() {
     }
@@ -242,53 +241,6 @@ public final class VehiclePhysicsRuntime {
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Tolerance normalization is a compatibility aid only; never interrupt MTR's stop simulation.
         }
-    }
-
-    public static double preserveAutomaticStopPosition(Object vehicle, double requestedStopPosition) {
-        try {
-            if (isManual(vehicle)) return requestedStopPosition;
-            double currentProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
-            return AutomaticProgressReconciliation.preserveAutomaticStopPosition(
-                    false, currentProgress, requestedStopPosition);
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            // Keep MTR's native behavior if this compatibility guard cannot inspect the vehicle.
-            return requestedStopPosition;
-        }
-    }
-
-    /**
-     * MTR's ordinary vehicle update omits speed and railProgress unless route
-     * metadata or power commands change. Physics vehicles need those motion fields
-     * synchronized each tick so client prediction cannot accumulate a position
-     * error and then interpolate backwards when a later update arrives.
-     */
-    public static boolean shouldSyncMotionEveryTick(Object vehicle) {
-        try {
-            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))
-                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) {
-                return false;
-            }
-            double speed = Math.abs(((Number) read(vehicle, "speed")).doubleValue());
-            if (!Double.isFinite(speed) || speed <= 1.0E-6) return false;
-            Object extra = read(vehicle, "vehicleExtraData");
-            long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
-            return !WorldPhysicsSettingsManager.getCars(Long.toString(sidingId)).isEmpty();
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            return false;
-        }
-    }
-
-    /** Mark the current server vehicle's Client.update calls for full motion synchronization. */
-    public static void beginMotionSyncScope(Object vehicle) {
-        FORCE_MOTION_SYNC.set(shouldSyncMotionEveryTick(vehicle));
-    }
-
-    public static void endMotionSyncScope() {
-        FORCE_MOTION_SYNC.remove();
-    }
-
-    public static boolean forceMotionSyncForCurrentVehicle() {
-        return Boolean.TRUE.equals(FORCE_MOTION_SYNC.get());
     }
 
     public static boolean isManual(Object vehicle) {
