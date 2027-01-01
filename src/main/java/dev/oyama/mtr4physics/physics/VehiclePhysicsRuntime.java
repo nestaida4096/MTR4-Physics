@@ -332,16 +332,17 @@ public final class VehiclePhysicsRuntime {
                         nearby == null ? 0.0 : nearby.nominalVoltageV(), railProgress);
                 String compatibilityId = Long.toString(sidingId);
                 double tractionScaleForDemand = tractionScale;
+                double tractionSpeedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
                 double tractionKw = powerLevel > 0 ? configured.stream()
                         .filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
-                                * tractionScaleForDemand).sum() : 0;
+                                * MotorControlModel.tractionFactor(car, tractionScaleForDemand,
+                                        tractionSpeedMps)).sum() : 0;
                 double regenerativeKw = powerLevel < 0 && powerLevel > -8 && speedAtStartMPerMs * 1000.0 > 0.05
                         ? configured.stream().filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
-                                * Math.min(0.65, brakeScale * 0.65)).sum()
-                            * MotorControlModel.regenerativeCapability(configured,
-                                    Math.max(0, speedAtStartMPerMs * 1000.0)) : 0;
+                                * MotorControlModel.regenerativeFactor(car,
+                                        Math.min(0.65, brakeScale * 0.65), tractionSpeedMps)).sum() : 0;
                 if (sectionId != null) {
                     ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
                     if (supply == null) {
@@ -427,11 +428,17 @@ public final class VehiclePhysicsRuntime {
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
                 boolean tractionEnabled = powerLevel > 0 && car.motorized();
+                double carTractionFactor = tractionEnabled
+                        ? MotorControlModel.tractionFactor(car, tractionScale, speedMps) : 0;
+                double carRegenFactor = powerLevel < 0 && powerLevel > -8
+                        ? MotorControlModel.regenerativeFactor(car,
+                                Math.min(0.65, brakeScale * 0.65), speedMps) : 0;
                 effective.add(new CarPhysicsConfig(
                         tractionEnabled, car.motorType(), car.massKg(),
-                        tractionEnabled ? car.motorPowerKwPerMotor() * tractionScale : 0,
+                        tractionEnabled ? car.motorPowerKwPerMotor() * carTractionFactor : 0,
                         tractionEnabled ? car.motorsPerBogie() : 0,
-                        car.bogieCount(), effectiveBrakeScale * car.brakeCylinderPressureKpa(),
+                        car.bogieCount(), (effectiveBrakeScale + carRegenFactor)
+                                * car.brakeCylinderPressureKpa(),
                         car.acoustics()));
             }
 
