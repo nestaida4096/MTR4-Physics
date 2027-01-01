@@ -255,6 +255,26 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    /** Client render state must follow server-sent rail progress, not predict it independently. */
+    public static double resolveClientProgressWrite(Object vehicle, double requestedProgress) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) {
+                return ((Number) read(vehicle, "railProgress")).doubleValue();
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Preserve MTR's requested value if the side or coordinate cannot be inspected.
+        }
+        return requestedProgress;
+    }
+
+    public static boolean isClientside(Object vehicle) {
+        try {
+            return Boolean.TRUE.equals(read(vehicle, "isClientside"));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public static boolean isManual(Object vehicle) {
         try {
             Object extra = read(vehicle, "vehicleExtraData");
