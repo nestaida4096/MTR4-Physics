@@ -41,6 +41,16 @@ public abstract class VehiclePhysicsMixin {
     @Unique
     private static int mtr4physics$stoppedTailDiagnostics;
 
+    // Normalize the stopped position before MTR computes currentIndex in simulate().
+    // Doing this in simulateStopped() is too late: the caller has already selected
+    // the previous PathData, so the station dwell equality check uses a stale index.
+    @Inject(method = "simulate", at = @At("HEAD"), remap = false)
+    private void mtr4physics$normalizeStationStopBoundaryBeforePathIndex(
+            long millisElapsed, @Coerce Object vehiclePositions,
+            @Coerce Object vehicleTimesAlongRoute, CallbackInfo ci) {
+        VehiclePhysicsRuntime.normalizeStationStopPosition(this);
+    }
+
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                              int currentIndex, CallbackInfo ci) {
@@ -116,12 +126,6 @@ public abstract class VehiclePhysicsMixin {
             }
         }
         return mtrSpeed;
-    }
-
-    @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
-    private void mtr4physics$normalizeStationStopBoundary(long millisElapsed,
-            @Coerce Object vehiclePositions, int currentIndex, CallbackInfo ci) {
-        VehiclePhysicsRuntime.normalizeStationStopPosition(this);
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
