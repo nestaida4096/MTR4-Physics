@@ -21,7 +21,7 @@ class PneumaticPressureModelTest {
         var state = new PneumaticPressureModel.State(500, 720, 0, false);
         state = PneumaticPressureModel.advance(state, 0, 400, 0.1);
         assertTrue(state.compressorRunning());
-        assertTrue(state.mainReservoirKpa() > 720);
+        assertEquals(721.2, state.mainReservoirKpa(), 1.0e-9);
         var full = new PneumaticPressureModel.State(500, 840, 0, true);
         full = PneumaticPressureModel.advance(full, 0, 400, 0.1);
         assertFalse(full.compressorRunning());
