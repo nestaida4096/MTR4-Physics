@@ -78,4 +78,19 @@ class AtoControllerTest {
                 1.0, 1.0, false, 50);
         assertEquals(0, released);
     }
+
+    @Test void departureDoesNotInheritBrakeNotchFromPreviousStation() {
+        AtoController.State state = new AtoController.State();
+        int previousStationBrake = AtoController.selectNotch(state, 10.4, 10.0, 100,
+                1.0, 1.0, false, 1000);
+        assertTrue(previousStationBrake < 0);
+
+        state.resetForStop();
+
+        assertEquals(0, state.lastNotch());
+        assertEquals(0, state.notchHoldMillis());
+        int departureNotch = AtoController.selectNotch(state, 0.05, 15.0, 100,
+                1.0, 1.0, false, 50);
+        assertTrue(departureNotch > 0);
+    }
 }
