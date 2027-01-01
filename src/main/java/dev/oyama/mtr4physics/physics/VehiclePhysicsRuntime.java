@@ -725,7 +725,8 @@ public final class VehiclePhysicsRuntime {
 
     private static double predictMtrProgress(Object extra, double progress, double speedMps,
                                               long elapsedMillis, double stoppingPoint) {
-        double next = progress + Math.max(0, speedMps) / 1000.0 * elapsedMillis;
+        double next = MtrProgressIntegration.nextProgress(
+                progress, Math.max(0, speedMps), elapsedMillis, stoppingPoint);
         if (Double.isFinite(stoppingPoint) && next >= stoppingPoint) {
             return stoppingPoint;
         }
