@@ -253,14 +253,18 @@ public final class VehiclePhysicsRuntime {
                         runtimeVehicleId, sidingId);
                 ElectricalRuntime.setUnavailable(runtimeVehicleId);
                 if (!clientside) {
-                    // Publish an explicit unavailable snapshot even when this train
-                    // has no per-car physics profile. Otherwise the client receives
-                    // an empty list and cannot distinguish "no vehicle data" from
-                    // "vehicle has no electrical supply".
+                    // Publish explicit zero/unavailable values even without a per-car
+                    // profile. A stopped or automatically operated vehicle must not
+                    // leave the HUD waiting indefinitely for its first state packet.
+                    long vehicleId = Long.parseLong(runtimeVehicleId);
                     VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
                             runtimeVehicleId, System.currentTimeMillis(),
                             0, 0, 0, 0, 0,
                             false, false, false, true, true));
+                    VehicleStateApi.publish(vehicleId, 0, List.of(), 0, 0, 0);
+                    double[] position = trackPosition(vehicle, railProgressAtStart);
+                    VehicleStateApi.publishPosition(vehicleId, safeDimension(vehicle),
+                            position[0], position[1], position[2]);
                 }
                 return;
             }
@@ -480,12 +484,12 @@ public final class VehiclePhysicsRuntime {
                 speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
-            // Automatic operation is server-authoritative. Client-side ATO notch
-            // state can lag the server, so applying a second local integration causes
-            // periodic speed corrections when MTR synchronizes the authoritative vehicle.
-            // Keep client automatic motion at its last synchronized state; manual
-            // operation retains local prediction.
-            double appliedMps = clientside && !manual ? speedMps : candidateMps;
+            // Both logical sides integrate the same physical model. The server
+            // still owns the authoritative vehicle state and synchronizes it through
+            // MTR, while the client predicts automatic and manual motion locally.
+            // ATO notch selection remains server-side; the synchronized notch is the
+            // shared input to this calculation.
+            double appliedMps = candidateMps;
             double appliedMPerMs = appliedMps / 1000.0;
             write(vehicle, "speed", appliedMPerMs);
             double finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
