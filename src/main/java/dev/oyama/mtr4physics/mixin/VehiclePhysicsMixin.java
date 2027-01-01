@@ -110,38 +110,6 @@ public abstract class VehiclePhysicsMixin {
         return mtrSpeed;
     }
 
-    @Redirect(
-            method = "simulateMoving",
-            at = @At(value = "FIELD",
-                    target = "Lorg/mtr/core/data/Vehicle;railProgress:D",
-                    opcode = Opcodes.PUTFIELD,
-                    ordinal = 1),
-            remap = false,
-            require = 1
-    )
-    private void mtr4physics$preventAutomaticStopRollback(@Coerce Object vehicle,
-                                                           double requestedStopPosition) {
-        double adjusted = VehiclePhysicsRuntime.preserveAutomaticStopPosition(
-                vehicle, requestedStopPosition);
-        try {
-            findField(vehicle.getClass(), "railProgress").setDouble(vehicle, adjusted);
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Could not apply automatic stop-position reconciliation", exception);
-        }
-    }
-
-    @Inject(method = "writeVehiclePositions", at = @At("HEAD"), remap = false)
-    private void mtr4physics$beginMotionSyncScope(int currentIndex, @Coerce Object vehiclePositions,
-                                                  CallbackInfo ci) {
-        VehiclePhysicsRuntime.beginMotionSyncScope(this);
-    }
-
-    @Inject(method = "writeVehiclePositions", at = @At("RETURN"), remap = false)
-    private void mtr4physics$endMotionSyncScope(int currentIndex, @Coerce Object vehiclePositions,
-                                                CallbackInfo ci) {
-        VehiclePhysicsRuntime.endMotionSyncScope();
-    }
-
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
     private void mtr4physics$normalizeStationStopBoundary(long millisElapsed,
             @Coerce Object vehiclePositions, int currentIndex, CallbackInfo ci) {
