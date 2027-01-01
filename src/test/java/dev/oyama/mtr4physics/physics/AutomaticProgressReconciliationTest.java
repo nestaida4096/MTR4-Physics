@@ -40,6 +40,27 @@ class AutomaticProgressReconciliationTest {
     }
 
     @Test
+    void automaticStopClampNeverMovesProgressBackwards() {
+        assertEquals(125.0,
+                AutomaticProgressReconciliation.preserveAutomaticStopPosition(false, 125.0, 120.0),
+                1.0e-9);
+    }
+
+    @Test
+    void automaticStopClampStillUsesAheadTarget() {
+        assertEquals(130.0,
+                AutomaticProgressReconciliation.preserveAutomaticStopPosition(false, 125.0, 130.0),
+                1.0e-9);
+    }
+
+    @Test
+    void manualStopClampKeepsMtrBehaviour() {
+        assertEquals(120.0,
+                AutomaticProgressReconciliation.preserveAutomaticStopPosition(true, 125.0, 120.0),
+                1.0e-9);
+    }
+
+    @Test
     void preservesCoordinateEmittedByMtrOnRouteRepeatWrap() {
         assertEquals(4.0,
                 AutomaticProgressReconciliation.preserveMtrForwardProgress(
