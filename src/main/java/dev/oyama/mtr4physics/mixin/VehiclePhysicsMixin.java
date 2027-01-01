@@ -75,7 +75,8 @@ public abstract class VehiclePhysicsMixin {
                     "MTR Vehicle.simulateMoving hook active: vehicleClass={}, elapsedMs={}",
                     getClass().getName(), millisElapsed);
         }
-        if (!mtr4physics$physicsAppliedBeforeProgress) {
+        if (!VehiclePhysicsRuntime.isClientside(this)
+                && !mtr4physics$physicsAppliedBeforeProgress) {
             VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
                     mtr4physics$railProgressAtStart, millisElapsed);
         }
@@ -108,6 +109,25 @@ public abstract class VehiclePhysicsMixin {
             }
         }
         return mtrSpeed;
+    }
+
+    @Redirect(
+            method = "simulateMoving",
+            at = @At(value = "FIELD",
+                    target = "Lorg/mtr/core/data/Vehicle;railProgress:D",
+                    opcode = Opcodes.PUTFIELD,
+                    ordinal = 0),
+            remap = false,
+            require = 1
+    )
+    private void mtr4physics$keepClientProgressServerAuthoritative(@Coerce Object vehicle,
+                                                                   double requestedProgress) {
+        double adjusted = VehiclePhysicsRuntime.resolveClientProgressWrite(vehicle, requestedProgress);
+        try {
+            findField(vehicle.getClass(), "railProgress").setDouble(vehicle, adjusted);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Could not preserve server-authoritative client progress", exception);
+        }
     }
 
     @Redirect(
