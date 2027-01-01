@@ -27,7 +27,7 @@ public final class MotorControlModel {
             double factor = car.motorType() == MotorType.DC_SERIES
                     ? Math.floor(clamp((speedMps - DC_REGEN_CUTOUT_SPEED_MPS)
                             / (DC_REGEN_FULL_SPEED_MPS - DC_REGEN_CUTOUT_SPEED_MPS))
-                            * DC_REGEN_STAGES) / DC_REGEN_STAGES
+                            * DC_FIELD_ADDED_EXCITATION_STAGES) / DC_FIELD_ADDED_EXCITATION_STAGES
                     : 1.0;
             available += weight * factor;
         }
