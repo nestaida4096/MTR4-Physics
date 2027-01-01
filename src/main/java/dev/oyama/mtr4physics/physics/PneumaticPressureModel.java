@@ -12,7 +12,7 @@ public final class PneumaticPressureModel {
     private static final double BP_APPLY_RATE_KPA_PER_S = 180.0;
     private static final double BP_RELEASE_RATE_KPA_PER_S = 90.0;
     private static final double BC_RATE_KPA_PER_S = 260.0;
-    private static final double MR_RECOVERY_RATE_KPA_PER_S = 28.0;
+    private static final double MR_RECOVERY_RATE_KPA_PER_S = 12.0;
 
     public record State(double brakePipeKpa, double mainReservoirKpa,
                         double brakeCylinderKpa, boolean compressorRunning) {
