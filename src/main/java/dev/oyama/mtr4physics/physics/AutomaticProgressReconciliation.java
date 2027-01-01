@@ -30,6 +30,21 @@ final class AutomaticProgressReconciliation {
         return reconciled;
     }
 
+    /**
+     * MTR's native stop clamp may receive a target that has shifted behind the
+     * already-integrated position. Automatic movement must stop at its current
+     * position rather than visually teleporting backwards to that stale target.
+     * Manual mode retains MTR's original clamp exactly.
+     */
+    static double preserveAutomaticStopPosition(boolean manual,
+            double progressAfterMovement, double requestedStopPosition) {
+        if (manual || !Double.isFinite(progressAfterMovement)
+                || !Double.isFinite(requestedStopPosition)) {
+            return requestedStopPosition;
+        }
+        return Math.max(progressAfterMovement, requestedStopPosition);
+    }
+
     static boolean isRouteRepeatWrap(boolean repeatEnabled, double progressAtStart,
             double progressAfterMtr, double speedAfterMtrMPerMs, long elapsedMillis,
             double totalDistance) {
