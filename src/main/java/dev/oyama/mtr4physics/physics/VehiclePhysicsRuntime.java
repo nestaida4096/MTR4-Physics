@@ -259,7 +259,9 @@ public final class VehiclePhysicsRuntime {
     public static double resolveClientProgressWrite(Object vehicle, double requestedProgress) {
         try {
             if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) {
-                return ((Number) read(vehicle, "railProgress")).doubleValue();
+                double currentProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
+                return VehicleProgressAuthority.resolveClientWrite(
+                        true, currentProgress, requestedProgress);
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Preserve MTR's requested value if the side or coordinate cannot be inspected.
