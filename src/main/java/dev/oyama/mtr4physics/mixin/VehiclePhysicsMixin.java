@@ -69,6 +69,12 @@ public abstract class VehiclePhysicsMixin {
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
+    private void mtr4physics$normalizeStationStopBoundary(long millisElapsed,
+            @Coerce Object vehiclePositions, int currentIndex, CallbackInfo ci) {
+        VehiclePhysicsRuntime.normalizeStationStopPosition(this);
+    }
+
+    @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureStoppedMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                                     int currentIndex, CallbackInfo ci) {
         try {
