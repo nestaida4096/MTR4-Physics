@@ -327,9 +327,19 @@ public final class PhysicsNetworking {
                                     || dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.providesSection(section)));
         }
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            String playerDimension = player.getWorld().getRegistryKey().getValue().toString();
+            var nearbySnapshots = snapshots.stream().filter(snapshot -> {
+                try {
+                    return dev.oyama.mtr4physics.physics.VehicleStateApi.isNearby(
+                            Long.parseLong(snapshot.vehicleId()), playerDimension,
+                            player.getX(), player.getY(), player.getZ(), 256.0);
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            }).toList();
             PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
-            out.writeVarInt(snapshots.size());
-            for (var snapshot : snapshots) {
+            out.writeVarInt(nearbySnapshots.size());
+            for (var snapshot : nearbySnapshots) {
                 out.writeLong(Long.parseLong(snapshot.vehicleId()));
                 out.writeBoolean(snapshot.sivAvailable());
                 out.writeBoolean(snapshot.tractionAvailable());
@@ -365,9 +375,14 @@ public final class PhysicsNetworking {
 
     private static void sendVehicleStateSnapshots(ServerPlayerEntity player,
             List<dev.oyama.mtr4physics.physics.VehicleStateApi.Snapshot> snapshots) {
+        String playerDimension = player.getWorld().getRegistryKey().getValue().toString();
+        var nearbySnapshots = snapshots.stream().filter(snapshot ->
+                dev.oyama.mtr4physics.physics.VehicleStateApi.isNearby(
+                        snapshot.vehicleId(), playerDimension,
+                        player.getX(), player.getY(), player.getZ(), 256.0)).toList();
         PacketByteBuf out = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
-        out.writeVarInt(snapshots.size());
-        for (var snapshot : snapshots) {
+        out.writeVarInt(nearbySnapshots.size());
+        for (var snapshot : nearbySnapshots) {
             out.writeLong(snapshot.vehicleId());
             out.writeLong(snapshot.sampleTimeMillis());
             out.writeDouble(snapshot.contactLineVoltageV());
