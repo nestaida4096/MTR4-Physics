@@ -243,7 +243,32 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    public static boolean isManual(Object vehicle) {
+        try {
+            Object extra = read(vehicle, "vehicleExtraData");
+            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            return clientside
+                    ? Boolean.TRUE.equals(invoke(extra, "getIsCurrentlyManual"))
+                    : Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            // Do not move the manual path into the new integration hook if its state is unknown.
+            return true;
+        }
+    }
+
     public static void apply(Object vehicle, double speedAtStartMPerMs, double railProgressAtStart, long elapsedMillis) {
+        applyInternal(vehicle, speedAtStartMPerMs, railProgressAtStart, elapsedMillis, false);
+    }
+
+    /** Applies automatic physics immediately before MTR integrates railProgress from speed. */
+    public static void applyBeforeProgress(Object vehicle, double speedAtStartMPerMs,
+                                           double railProgressAtStart, long elapsedMillis) {
+        applyInternal(vehicle, speedAtStartMPerMs, railProgressAtStart, elapsedMillis, true);
+    }
+
+    private static void applyInternal(Object vehicle, double speedAtStartMPerMs,
+                                      double railProgressAtStart, long elapsedMillis,
+                                      boolean integrateProgressInMtr) {
         String entryVehicleId = "UNKNOWN";
         try {
             entryVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
@@ -556,9 +581,23 @@ public final class VehiclePhysicsRuntime {
             double appliedMps = preserveMtrMovementState
                     ? Math.max(0, speedAfterMtr * 1000.0)
                     : stoppedEarlyAtMtrTarget ? 0 : candidateMps;
+            if (integrateProgressInMtr && !manual && Double.isFinite(stoppingDistanceM)) {
+                // MTR integrates railProgress immediately after this hook. Limit the
+                // custom speed to the remaining distance so that the same tick cannot
+                // overshoot its stop coordinate and then snap the whole consist back.
+                appliedMps = MtrProgressIntegration.limitSpeedToStopPoint(
+                        appliedMps, stoppingDistanceM, elapsedMillis);
+            }
             double appliedMPerMs = appliedMps / 1000.0;
             double finalRailProgress;
-            if (preserveMtrMovementState) {
+            if (integrateProgressInMtr && !manual) {
+                // Apply speed before MTR executes railProgress += speed * elapsed.
+                // The predicted coordinate is used only for telemetry/audio positions;
+                // MTR remains the only writer of the actual route coordinate.
+                write(vehicle, "speed", appliedMPerMs);
+                finalRailProgress = predictMtrProgress(
+                        extra, railProgress, appliedMps, elapsedMillis, mtrStoppingPoint);
+            } else if (preserveMtrMovementState) {
                 // Keep MTR's exact startup, station-arrival, or stopped/dwell state.
                 // The shared physics integration resumes on the next moving tick.
                 finalRailProgress = railProgress;
@@ -576,13 +615,8 @@ public final class VehiclePhysicsRuntime {
                     finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
                     write(vehicle, "railProgress", finalRailProgress);
                 } else {
-                    // MTR owns route geometry and has already advanced railProgress
-                    // while calculating the consist's per-car positions for this tick.
-                    // Re-integrating and writing railProgress here makes the scalar
-                    // progress disagree with those already-calculated positions,
-                    // especially when braking changes speed sharply near a stop.
-                    // Feed the custom speed back only; MTR advances the next tick
-                    // along its own path and keeps every car on the selected rails.
+                    // TAIL fallback is retained for compatibility if the pinned
+                    // MTR bytecode does not expose the pre-progress hook.
                     finalRailProgress = railProgress;
                 }
             }
@@ -687,6 +721,29 @@ public final class VehiclePhysicsRuntime {
                         entryVehicleId, exception.getClass().getName(), String.valueOf(exception.getMessage()));
             }
         }
+    }
+
+    private static double predictMtrProgress(Object extra, double progress, double speedMps,
+                                              long elapsedMillis, double stoppingPoint) {
+        double next = progress + Math.max(0, speedMps) / 1000.0 * elapsedMillis;
+        if (Double.isFinite(stoppingPoint) && next >= stoppingPoint) {
+            return stoppingPoint;
+        }
+        try {
+            int repeatIndex2 = ((Number) invoke(extra, "getRepeatIndex2")).intValue();
+            double totalDistance = ((Number) invoke(extra, "getTotalDistance")).doubleValue();
+            if (repeatIndex2 > 0 && Double.isFinite(totalDistance) && next >= totalDistance) {
+                int repeatIndex1 = ((Number) invoke(extra, "getRepeatIndex1")).intValue();
+                Object pathObject = read(extra, "immutablePath");
+                if (pathObject instanceof List<?> path && repeatIndex1 >= 0 && repeatIndex1 < path.size()) {
+                    double repeatStart = ((Number) invoke(path.get(repeatIndex1), "getStartDistance")).doubleValue();
+                    return repeatStart + next - totalDistance;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Keep the unwrapped prediction if repeat metadata is unavailable.
+        }
+        return next;
     }
 
     /**
