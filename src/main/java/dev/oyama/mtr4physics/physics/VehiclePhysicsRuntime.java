@@ -430,15 +430,11 @@ public final class VehiclePhysicsRuntime {
                 boolean tractionEnabled = powerLevel > 0 && car.motorized();
                 double carTractionFactor = tractionEnabled
                         ? MotorControlModel.tractionFactor(car, tractionScale, speedMps) : 0;
-                double carRegenFactor = powerLevel < 0 && powerLevel > -8
-                        ? MotorControlModel.regenerativeFactor(car,
-                                Math.min(0.65, brakeScale * 0.65), speedMps) : 0;
                 effective.add(new CarPhysicsConfig(
                         tractionEnabled, car.motorType(), car.massKg(),
                         tractionEnabled ? car.motorPowerKwPerMotor() * carTractionFactor : 0,
                         tractionEnabled ? car.motorsPerBogie() : 0,
-                        car.bogieCount(), (effectiveBrakeScale + carRegenFactor)
-                                * car.brakeCylinderPressureKpa(),
+                        car.bogieCount(), effectiveBrakeScale * car.brakeCylinderPressureKpa(),
                         car.acoustics()));
             }
 
