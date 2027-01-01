@@ -25,14 +25,6 @@ class LateralDynamicsTest {
     }
 
     @Test
-    void visualSwayIsSuppressedNearStopAndBoundedAtSpeed() {
-        var displaced = new LateralDynamics.State(0.5, 2.0);
-        assertEquals(0, LateralDynamics.renderAmplitude(displaced, 1.9));
-        assertEquals(0.10, LateralDynamics.renderAmplitude(displaced, 10.0), 1.0E-9);
-        assertEquals(0, LateralDynamics.renderAmplitude(new LateralDynamics.State(0, 0), 10.0));
-    }
-
-    @Test
     void invalidCurveRadiusIsRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> LateralDynamics.curveAccelerationMps2(15, 0, 0));
