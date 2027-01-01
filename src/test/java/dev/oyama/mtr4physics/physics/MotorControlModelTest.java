@@ -43,7 +43,7 @@ class MotorControlModelTest {
 
     @Test void dcRegenerationUsesAutomaticCircuitStages() {
         var dc = car(MotorType.DC_SERIES);
-        assertEquals(0, MotorControlModel.regenerativeFactor(dc, 0.5, 1.25), 1e-9);
+        assertEquals(0.25, MotorControlModel.regenerativeFactor(dc, 0.5, 1.25), 1e-9);
         assertEquals(0.5, MotorControlModel.regenerativeFactor(dc, 1.0, 1.25), 1e-9);
     }
 
