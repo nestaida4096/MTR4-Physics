@@ -565,7 +565,13 @@ public final class VehiclePhysicsRuntime {
                 write(vehicle, "railProgress", finalRailProgress);
             } else {
                 write(vehicle, "speed", appliedMPerMs);
-                finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
+                double physicsRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
+                // MTR has already advanced railProgress before this adapter runs.
+                // In automatic operation, never overwrite that forward movement
+                // with a smaller coordinate from the custom physics integration.
+                // Route-repeat wrap is detected by the reconciliation helper.
+                finalRailProgress = AutomaticProgressReconciliation.preserveMtrForwardProgress(
+                        manual, railProgressAtStart, railProgress, physicsRailProgress);
                 write(vehicle, "railProgress", finalRailProgress);
             }
             double maximumBrakeCylinderKpa = configured.stream()
