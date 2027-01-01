@@ -190,8 +190,11 @@ public final class ElectricalSystemModel {
         boolean compatible = supplyMatch && voltageCompatible;
         boolean siv = compatible && section.voltageV() >= compatibility.sivMinimumVoltageV();
         boolean traction = siv && section.voltageV() >= compatibility.tractionMinimumVoltageV();
+        // Match the same position-adjusted voltage exposed by telemetry/HUD.
+        // The unclamped bus value can exceed the displayed line voltage after
+        // the substation's overvoltage limiter has acted.
         boolean regen = traction
-                && section.unclampedVoltageV() < compatibility.regenerationCutoutVoltageV();
+                && section.voltageV() < compatibility.regenerationCutoutVoltageV();
         double factor = traction
                 ? Math.max(0, Math.min(1, section.voltageV() / substation.nominalVoltageV()))
                 : 0;
