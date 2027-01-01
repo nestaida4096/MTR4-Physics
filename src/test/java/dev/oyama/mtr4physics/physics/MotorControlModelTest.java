@@ -51,4 +51,11 @@ class MotorControlModelTest {
         assertEquals(0.075, MotorControlModel.limitJerk(0, 2, 0.1, 0.75), 1e-9);
         assertEquals(-0.075, MotorControlModel.limitJerk(0, -2, 0.1, 0.75), 1e-9);
     }
+
+    @Test void manualDcNotchChangesAreAlsoJerkLimited() {
+        assertEquals(0.1, MotorControlModel.limitJerk(
+                0, 3.0, 0.1, MotorControlModel.GENERAL_MAX_JERK_MPS3), 1e-9);
+        assertEquals(-0.1, MotorControlModel.limitJerk(
+                0, -3.0, 0.1, MotorControlModel.GENERAL_MAX_JERK_MPS3), 1e-9);
+    }
 }
