@@ -86,7 +86,7 @@ public abstract class VehiclePhysicsMixin {
             at = @At(value = "FIELD",
                     target = "Lorg/mtr/core/data/Vehicle;speed:D",
                     opcode = Opcodes.GETFIELD,
-                    ordinal = 12),
+                    ordinal = 14),
             remap = false,
             require = 0
     )
