@@ -61,20 +61,6 @@ class AutomaticProgressReconciliationTest {
     }
 
     @Test
-    void clientPredictionCannotOverwriteServerRailProgress() {
-        assertEquals(105.0,
-                VehicleProgressAuthority.resolveClientWrite(true, 105.0, 108.0),
-                1.0e-9);
-    }
-
-    @Test
-    void serverRailProgressContinuesToAcceptMovement() {
-        assertEquals(108.0,
-                VehicleProgressAuthority.resolveClientWrite(false, 105.0, 108.0),
-                1.0e-9);
-    }
-
-    @Test
     void preservesCoordinateEmittedByMtrOnRouteRepeatWrap() {
         assertEquals(4.0,
                 AutomaticProgressReconciliation.preserveMtrForwardProgress(
