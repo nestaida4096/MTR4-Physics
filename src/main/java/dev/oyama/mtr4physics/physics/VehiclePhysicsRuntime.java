@@ -447,11 +447,16 @@ public final class VehiclePhysicsRuntime {
                     BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
 
             double dt = elapsedMillis / 1000.0;
-            if (MotorControlModel.isVvvfConsist(configured)) {
-                acceleration = MotorControlModel.limitJerk(
-                        runtimeState.previousAccelerationMps2, acceleration, dt,
-                        MotorControlModel.VVVF_MAX_JERK_MPS3);
-            }
+            // Apply a continuous acceleration ramp to every motor family. Without
+            // this, changing manual notches (P1..P5 or brake steps) changes the
+            // requested force in one tick and produces a noticeable speed kick.
+            // VVVF consists use a slightly softer limit; DC/resistor control uses
+            // the same limiter so discrete circuit stages do not become impulses.
+            double maximumJerk = MotorControlModel.isVvvfConsist(configured)
+                    ? MotorControlModel.VVVF_MAX_JERK_MPS3
+                    : MotorControlModel.GENERAL_MAX_JERK_MPS3;
+            acceleration = MotorControlModel.limitJerk(
+                    runtimeState.previousAccelerationMps2, acceleration, dt, maximumJerk);
             runtimeState.previousAccelerationMps2 = acceleration;
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
 
