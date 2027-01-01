@@ -182,9 +182,12 @@ public final class ElectricalRuntime {
                 boolean wasEnabled = REGENERATION_LATCH.getOrDefault(demand.vehicleId(), true);
                 double vehicleSpeed = VEHICLE_SPEEDS.getOrDefault(demand.vehicleId(), 0.0);
                 boolean stopped = vehicleSpeed <= 0.05;
+                // The substation's voltage ceiling limits the displayed line voltage,
+                // but protection must still see the pre-limiter voltage that the active
+                // regenerative load would otherwise drive onto the line.
                 boolean regenEnabled = (stopped || ElectricalSystemModel.updateRegenerationLatch(
                         wasEnabled, demand.regenerativePowerKw() > 0.001,
-                        vehicleSection.voltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
+                        vehicleSection.unclampedVoltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
                         && evaluated.regenerativeBrakingAvailable();
                 // Reset only the latch at a stop. The electrical compatibility check
                 // still governs whether regeneration can actually be available there.
