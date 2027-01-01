@@ -78,6 +78,25 @@ class TrainPhysicsTest {
     }
 
     @Test
+    void aerodynamicResistanceIncreasesWithSpeedAndIsZeroWhenStopped() {
+        double stopped = AerodynamicResistanceModel.decelerationMps2(0, 400_000, 10);
+        double at100 = AerodynamicResistanceModel.decelerationMps2(100.0 / 3.6, 400_000, 10);
+        double at200 = AerodynamicResistanceModel.decelerationMps2(200.0 / 3.6, 400_000, 10);
+        assertEquals(0, stopped, 1e-12);
+        assertEquals(at100 * 4.0, at200, at100 * 1e-9);
+    }
+
+    @Test
+    void coastingAccelerationIncludesAerodynamicResistance() {
+        var cars = List.of(trailer(40_000));
+        double atLowSpeed = TrainPhysics.accelerationWithGradeAndNotches(
+                cars, 10, 0, 0, 0, 0, BrakeModel.Calibration.provisionalDefault());
+        double atHighSpeed = TrainPhysics.accelerationWithGradeAndNotches(
+                cars, 30, 0, 0, 0, 0, BrakeModel.Calibration.provisionalDefault());
+        assertTrue(atHighSpeed < atLowSpeed);
+    }
+
+    @Test
     void downhillGradeAddsCoastingAcceleration() {
         var cars = List.of(trailer(40_000));
         double level = TrainPhysics.accelerationWithGradeAndNotches(
