@@ -184,7 +184,7 @@ public final class ElectricalRuntime {
                 boolean stopped = vehicleSpeed <= 0.05;
                 boolean regenEnabled = (stopped || ElectricalSystemModel.updateRegenerationLatch(
                         wasEnabled, demand.regenerativePowerKw() > 0.001,
-                        vehicleSection.unclampedVoltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
+                        vehicleSection.voltageV(), compatibility.regenerationCutoutVoltageV(), vehicleSpeed))
                         && evaluated.regenerativeBrakingAvailable();
                 // Reset only the latch at a stop. The electrical compatibility check
                 // still governs whether regeneration can actually be available there.
