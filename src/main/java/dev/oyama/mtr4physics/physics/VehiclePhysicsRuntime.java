@@ -480,12 +480,15 @@ public final class VehiclePhysicsRuntime {
                 speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
-            double candidateMPerMs = candidateMps / 1000.0;
-            // Predict longitudinal motion on both logical sides. The server remains
-            // authoritative, while local client integration removes the visible wait
-            // for the next MTR state packet. Authoritative snapshots reconcile drift.
-            write(vehicle, "speed", candidateMPerMs);
-            double finalRailProgress = railProgressAtStart + candidateMPerMs * elapsedMillis;
+            // Automatic operation is server-authoritative. Client-side ATO notch
+            // state can lag the server, so applying a second local integration causes
+            // periodic speed corrections when MTR synchronizes the authoritative vehicle.
+            // Keep client automatic motion at its last synchronized state; manual
+            // operation retains local prediction.
+            double appliedMps = clientside && !manual ? speedMps : candidateMps;
+            double appliedMPerMs = appliedMps / 1000.0;
+            write(vehicle, "speed", appliedMPerMs);
+            double finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
             write(vehicle, "railProgress", finalRailProgress);
             double maximumBrakeCylinderKpa = configured.stream()
                     .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
