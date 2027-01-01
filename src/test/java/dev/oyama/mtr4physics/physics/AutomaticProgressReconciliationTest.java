@@ -3,21 +3,31 @@ package dev.oyama.mtr4physics.physics;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutomaticProgressReconciliationTest {
     @Test
     void keepsMtrForwardPositionWhenPhysicsIntegrationWouldRewind() {
         assertEquals(105.0,
                 AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        false, 100.0, 105.0, 103.0),
+                        false, 100.0, 105.0, 103.0, 200.0, false),
                 1.0e-9);
     }
 
     @Test
-    void keepsPhysicsProgressWhenItIsFurtherForward() {
+    void keepsPhysicsProgressWhenItIsFurtherForwardButBeforeStopPoint() {
         assertEquals(106.0,
                 AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        false, 100.0, 105.0, 106.0),
+                        false, 100.0, 105.0, 106.0, 200.0, false),
+                1.0e-9);
+    }
+
+    @Test
+    void neverAdvancesBeyondMtrStoppingPoint() {
+        assertEquals(110.0,
+                AutomaticProgressReconciliation.preserveMtrForwardProgress(
+                        false, 100.0, 108.0, 115.0, 110.0, false),
                 1.0e-9);
     }
 
@@ -25,22 +35,33 @@ class AutomaticProgressReconciliationTest {
     void doesNotChangeManualProgress() {
         assertEquals(103.0,
                 AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        true, 100.0, 105.0, 103.0),
+                        true, 100.0, 105.0, 103.0, 110.0, false),
                 1.0e-9);
     }
 
     @Test
-    void allowsIntentionalRouteRepeatWrap() {
+    void preservesCoordinateEmittedByMtrOnRouteRepeatWrap() {
         assertEquals(4.0,
                 AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        false, 998.0, 4.0, 4.0),
+                        false, 998.0, 4.0, 1002.0, 1200.0, true),
                 1.0e-9);
     }
 
     @Test
-    void leavesNonFinitePhysicsResultUntouched() {
-        assertEquals(Double.NaN,
-                AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        false, 100.0, 105.0, Double.NaN));
+    void detectsActualRepeatWrapUsingMtrIncrement() {
+        assertTrue(AutomaticProgressReconciliation.isRouteRepeatWrap(
+                true, 998.0, 4.0, 0.0002, 10, 1000.0));
+    }
+
+    @Test
+    void doesNotTreatStopPointClampAsRouteRepeatWrap() {
+        assertFalse(AutomaticProgressReconciliation.isRouteRepeatWrap(
+                true, 990.0, 985.0, 0.0002, 10, 1000.0));
+    }
+
+    @Test
+    void doesNotDetectWrapWithoutRepeatConfigured() {
+        assertFalse(AutomaticProgressReconciliation.isRouteRepeatWrap(
+                false, 998.0, 4.0, 0.0002, 10, 1000.0));
     }
 }
