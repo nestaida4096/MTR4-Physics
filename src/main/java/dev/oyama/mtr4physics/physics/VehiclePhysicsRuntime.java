@@ -446,18 +446,6 @@ public final class VehiclePhysicsRuntime {
                     effective, speedMps, 1.0, 1.0, grade, accelerationLimit,
                     BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
 
-            double dt = elapsedMillis / 1000.0;
-            // Apply a continuous acceleration ramp to every motor family. Without
-            // this, changing manual notches (P1..P5 or brake steps) changes the
-            // requested force in one tick and produces a noticeable speed kick.
-            // VVVF consists use a slightly softer limit; DC/resistor control uses
-            // the same limiter so discrete circuit stages do not become impulses.
-            double maximumJerk = MotorControlModel.isVvvfConsist(configured)
-                    ? MotorControlModel.VVVF_MAX_JERK_MPS3
-                    : MotorControlModel.GENERAL_MAX_JERK_MPS3;
-            acceleration = MotorControlModel.limitJerk(
-                    runtimeState.previousAccelerationMps2, acceleration, dt, maximumJerk);
-            runtimeState.previousAccelerationMps2 = acceleration;
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
 
             // Hard server-side interlock: with a positive power command but no
@@ -998,7 +986,6 @@ public final class VehiclePhysicsRuntime {
         private double audioBrakePressurePa;
         private PneumaticPressureModel.State pneumaticState = PneumaticPressureModel.initialState();
         private double mainReservoirPressurePa = 850_000;
-        private double previousAccelerationMps2;
         private boolean compressorRunning;
         private LateralDynamics.State lateralState = new LateralDynamics.State(0, 0);
         private SoundEventModel.Intensities sound = new SoundEventModel.Intensities(0, 0, 0, 0, 0, 0);
