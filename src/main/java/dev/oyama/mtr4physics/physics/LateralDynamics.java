@@ -10,8 +10,6 @@ package dev.oyama.mtr4physics.physics;
 public final class LateralDynamics {
     private static final double GRAVITY = 9.80665;
     private static final double MAX_INTERNAL_STEP_SECONDS = 0.01;
-    private static final double LATERAL_RENDER_CUTOFF_SPEED_MPS = 2.0;
-    private static final double MAX_LATERAL_RENDER_AMPLITUDE = 0.10;
 
     public record State(double displacementM, double velocityMps) {
         public State {
@@ -70,16 +68,6 @@ public final class LateralDynamics {
         }
 
         return new State(displacement, velocity);
-    }
-
-    /** Returns a bounded visual sway amplitude; low-speed motion is suppressed. */
-    public static double renderAmplitude(State state, double speedMps) {
-        if (state == null || !Double.isFinite(speedMps) || speedMps < LATERAL_RENDER_CUTOFF_SPEED_MPS) {
-            return 0;
-        }
-        double amplitude = Math.abs(state.displacementM()) * 2.0
-                + Math.abs(state.velocityMps()) * 0.02;
-        return Math.min(MAX_LATERAL_RENDER_AMPLITUDE, amplitude);
     }
 
     private static boolean positive(double value) {
