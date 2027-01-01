@@ -34,4 +34,28 @@ class AutomaticStopAlignmentTest {
         assertFalse(AutomaticStopAlignment.shouldPreservePostMtrPosition(
                 false, false, 5, 0));
     }
+
+    @Test
+    void keepsMtrApproachSpeedWhenPhysicalModelStopsTooEarly() {
+        assertEquals(0.05, AutomaticStopAlignment.retainApproachSpeed(
+                false, false, -1, 0, 0.05, 10.0, 0.75), 1.0e-9);
+    }
+
+    @Test
+    void allowsPhysicalStopInsideStopTolerance() {
+        assertEquals(0.0, AutomaticStopAlignment.retainApproachSpeed(
+                false, false, -1, 0, 0.05, 0.5, 0.75), 1.0e-9);
+    }
+
+    @Test
+    void doesNotChangeManualApproachSpeed() {
+        assertEquals(0.0, AutomaticStopAlignment.retainApproachSpeed(
+                true, false, -1, 0, 0.05, 10.0, 0.75), 1.0e-9);
+    }
+
+    @Test
+    void doesNotOverrideMtrArrivalOrStartupTransition() {
+        assertEquals(0.0, AutomaticStopAlignment.retainApproachSpeed(
+                false, true, -1, 0, 0.05, 10.0, 0.75), 1.0e-9);
+    }
 }
