@@ -425,6 +425,7 @@ public final class VehiclePhysicsRuntime {
                 BrakeTransitionModel.advance(runtimeState.brakeTransitionState, 0,
                         regenerationAvailable, 0.35, elapsedMillis / 1000.0);
             }
+            double speedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
                 boolean tractionEnabled = powerLevel > 0 && car.motorized();
@@ -438,7 +439,6 @@ public final class VehiclePhysicsRuntime {
                         car.acoustics()));
             }
 
-            double speedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
             double accelerationLimit = powerLevel > 0
                     ? Math.max(0, mtrAcceleration * 1_000_000.0 * tractionScale) : 0;
             double grade = estimateGradeSlope(vehicle, railProgress, 4.0);
