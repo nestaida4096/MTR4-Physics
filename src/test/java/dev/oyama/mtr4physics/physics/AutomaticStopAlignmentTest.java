@@ -6,38 +6,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AutomaticStopAlignmentTest {
     @Test
-    void automaticPhysicsStopBeforeMtrTargetAlignsToTarget() {
-        assertTrue(AutomaticStopAlignment.shouldSnapToMtrStop(
-                false, false, -1.0, 0.0, 100.0, 100.25));
+    void preservesPostMtrPositionWhenAutomaticPhysicsStopsEarly() {
+        assertTrue(AutomaticStopAlignment.shouldPreservePostMtrPosition(
+                false, false, -1, 0));
     }
 
     @Test
-    void manualOperationIsNeverAlignedByThisGuard() {
-        assertFalse(AutomaticStopAlignment.shouldSnapToMtrStop(
-                true, false, -1.0, 0.0, 100.0, 100.25));
+    void doesNotChangeManualMovement() {
+        assertFalse(AutomaticStopAlignment.shouldPreservePostMtrPosition(
+                true, false, -1, 0));
     }
 
     @Test
-    void existingMtrTransitionStateIsPreservedWithoutAdditionalSnap() {
-        assertFalse(AutomaticStopAlignment.shouldSnapToMtrStop(
-                false, true, -1.0, 0.0, 100.0, 100.25));
+    void doesNotOverrideMtrStartupArrivalOrDwellTransition() {
+        assertFalse(AutomaticStopAlignment.shouldPreservePostMtrPosition(
+                false, true, -1, 0));
     }
 
     @Test
-    void ordinaryRunningMotionIsNotSnapped() {
-        assertFalse(AutomaticStopAlignment.shouldSnapToMtrStop(
-                false, false, -1.0, 0.05, 100.0, 100.25));
+    void requiresPhysicsCandidateToActuallyBeStopped() {
+        assertFalse(AutomaticStopAlignment.shouldPreservePostMtrPosition(
+                false, false, -1, 0.05));
     }
 
     @Test
-    void positiveSpeedTargetIsNotSnapped() {
-        assertFalse(AutomaticStopAlignment.shouldSnapToMtrStop(
-                false, false, 20.0, 0.0, 100.0, 100.25));
-    }
-
-    @Test
-    void invalidOrBehindStoppingPointIsNotSnapped() {
-        assertFalse(AutomaticStopAlignment.shouldSnapToMtrStop(
-                false, false, -1.0, 0.0, 100.0, 99.0));
+    void appliesOnlyToMtrStopEnvelope() {
+        assertFalse(AutomaticStopAlignment.shouldPreservePostMtrPosition(
+                false, false, 5, 0));
     }
 }
