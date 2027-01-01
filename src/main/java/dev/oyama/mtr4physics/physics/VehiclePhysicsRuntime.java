@@ -441,7 +441,7 @@ public final class VehiclePhysicsRuntime {
 
             double accelerationLimit = powerLevel > 0
                     ? Math.max(0, mtrAcceleration * 1_000_000.0 * tractionScale) : 0;
-            double grade = estimateGradeSlope(vehicle, railProgress, 4.0);
+            double grade = estimateGradeSlope(vehicle, railProgressAtStart, 4.0);
             double acceleration = TrainPhysics.accelerationWithGradeAndNotches(
                     effective, speedMps, 1.0, 1.0, grade, accelerationLimit,
                     BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
