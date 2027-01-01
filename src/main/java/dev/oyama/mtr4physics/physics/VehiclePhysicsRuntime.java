@@ -446,6 +446,9 @@ public final class VehiclePhysicsRuntime {
                     effective, speedMps, 1.0, 1.0, grade, accelerationLimit,
                     BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
 
+            // Keep the integration interval; jerk limiting is intentionally disabled
+            // on both sides while client/server synchronization is being isolated.
+            double dt = elapsedMillis / 1000.0;
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
 
             // Hard server-side interlock: with a positive power command but no
