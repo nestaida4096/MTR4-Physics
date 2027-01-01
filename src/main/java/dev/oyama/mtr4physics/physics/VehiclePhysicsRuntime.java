@@ -24,6 +24,7 @@ public final class VehiclePhysicsRuntime {
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> UNBOUND_RAILS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Map<String, Long> ELECTRICAL_DIAGNOSTIC_TIMES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final ThreadLocal<Boolean> FORCE_MOTION_SYNC = new ThreadLocal<>();
 
     private VehiclePhysicsRuntime() {
     }
@@ -275,6 +276,19 @@ public final class VehiclePhysicsRuntime {
         } catch (ReflectiveOperationException | RuntimeException exception) {
             return false;
         }
+    }
+
+    /** Mark the current server vehicle's Client.update calls for full motion synchronization. */
+    public static void beginMotionSyncScope(Object vehicle) {
+        FORCE_MOTION_SYNC.set(shouldSyncMotionEveryTick(vehicle));
+    }
+
+    public static void endMotionSyncScope() {
+        FORCE_MOTION_SYNC.remove();
+    }
+
+    public static boolean forceMotionSyncForCurrentVehicle() {
+        return Boolean.TRUE.equals(FORCE_MOTION_SYNC.get());
     }
 
     public static boolean isManual(Object vehicle) {
