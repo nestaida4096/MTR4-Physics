@@ -235,6 +235,12 @@ public final class VehiclePhysicsRuntime {
             double speedAfterMtr = ((Number) read(vehicle, "speed")).doubleValue();
             double railProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            // simulateStopped() may call MTR startUp() during this tick. In that
+            // transition MTR has already initialized speed and rail progress after
+            // our HEAD snapshot. Do not overwrite that one-time launch state with
+            // an integration step based on the pre-start zero speed.
+            boolean startedThisTick = !clientside
+                    && speedAtStartMPerMs <= 0 && speedAfterMtr > 0;
             RuntimeState runtimeState = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
 
             List<CarPhysicsConfig> configured = clientside
@@ -281,7 +287,7 @@ public final class VehiclePhysicsRuntime {
 
                 // MTR's native -8 EB remains authoritative. Normal ATO is replaced
                 // with a multi-notch controller; manual driving is never modified.
-                if (!manual && powerLevel > -8) {
+                if (!manual && powerLevel > -8 && !startedThisTick) {
                     double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
                     double maxDeceleration = Math.max(0,
                             ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
@@ -429,7 +435,8 @@ public final class VehiclePhysicsRuntime {
                 BrakeTransitionModel.advance(runtimeState.brakeTransitionState, 0,
                         regenerationAvailable, 0.35, elapsedMillis / 1000.0);
             }
-            double speedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
+            double speedMps = Math.max(0,
+                    (startedThisTick ? speedAfterMtr : speedAtStartMPerMs) * 1000.0);
             List<CarPhysicsConfig> effective = new ArrayList<>(configured.size());
             for (CarPhysicsConfig car : configured) {
                 boolean tractionEnabled = powerLevel > 0 && car.motorized();
@@ -489,11 +496,18 @@ public final class VehiclePhysicsRuntime {
             // MTR, while the client predicts automatic and manual motion locally.
             // ATO notch selection remains server-side; the synchronized notch is the
             // shared input to this calculation.
-            double appliedMps = candidateMps;
+            double appliedMps = startedThisTick ? speedMps : candidateMps;
             double appliedMPerMs = appliedMps / 1000.0;
-            write(vehicle, "speed", appliedMPerMs);
-            double finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
-            write(vehicle, "railProgress", finalRailProgress);
+            double finalRailProgress;
+            if (startedThisTick) {
+                // Preserve the startup step performed by MTR after simulateStopped.
+                // Normal physics integration begins on the following simulateMoving tick.
+                finalRailProgress = railProgress;
+            } else {
+                write(vehicle, "speed", appliedMPerMs);
+                finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
+                write(vehicle, "railProgress", finalRailProgress);
+            }
             double maximumBrakeCylinderKpa = configured.stream()
                     .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
             // Run the same pneumatic state machine on both logical sides so local
@@ -543,7 +557,7 @@ public final class VehiclePhysicsRuntime {
                         statePosition[0], statePosition[1], statePosition[2]);
             }
 
-            updateGeneratedSound(vehicle, speedMps, candidateMps,
+            updateGeneratedSound(vehicle, speedMps, appliedMps,
                     railProgressAtStart, finalRailProgress, effective);
             if (clientside) {
                 double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
@@ -557,7 +571,7 @@ public final class VehiclePhysicsRuntime {
                         runtimeState.sound.brakeAir());
 
                 double curveRadius = estimateCurveRadius(vehicle, railProgress);
-                double speedForAudio = Math.max(0, candidateMps);
+                double speedForAudio = Math.max(0, appliedMps);
                 double curveAcceleration = LateralDynamics.curveAccelerationMps2(speedForAudio, curveRadius, 0);
                 double stiffness = totalMass * 40.0;
                 double damping = totalMass * 3.5;
