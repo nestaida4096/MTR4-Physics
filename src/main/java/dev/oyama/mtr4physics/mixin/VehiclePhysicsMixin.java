@@ -69,6 +69,24 @@ public abstract class VehiclePhysicsMixin {
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
+    private void mtr4physics$captureStoppedMovement(long millisElapsed, @Coerce Object vehiclePositions,
+                                                    int currentIndex, CallbackInfo ci) {
+        try {
+            mtr4physics$speedAtStart = findField(getClass(), "speed").getDouble(this);
+            mtr4physics$railProgressAtStart = findField(getClass(), "railProgress").getDouble(this);
+        } catch (ReflectiveOperationException ignored) {
+            mtr4physics$speedAtStart = 0;
+            mtr4physics$railProgressAtStart = 0;
+        }
+    }
+
+    @Inject(method = "simulateStopped", at = @At("TAIL"), remap = false)
+    private void mtr4physics$applyStoppedPhysics(long millisElapsed, @Coerce Object vehiclePositions,
+                                                 int currentIndex, CallbackInfo ci) {
+        VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart, millisElapsed);
+    }
+
+    @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
     private void mtr4physics$diagnoseStoppedHead(long millisElapsed, @Coerce Object vehiclePositions,
                                                  int currentIndex, CallbackInfo ci) {
         if (++mtr4physics$stoppedHeadDiagnostics >= 20) {
