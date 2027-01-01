@@ -5,6 +5,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.Coerce;
 
@@ -16,6 +18,12 @@ public abstract class VehiclePhysicsMixin {
 
     @Unique
     private double mtr4physics$railProgressAtStart;
+
+    @Unique
+    private long mtr4physics$elapsedMillis;
+
+    @Unique
+    private boolean mtr4physics$physicsAppliedBeforeProgress;
 
     @Unique
     private static int mtr4physics$simulateDiagnostics;
@@ -35,6 +43,8 @@ public abstract class VehiclePhysicsMixin {
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                              int currentIndex, CallbackInfo ci) {
+        mtr4physics$elapsedMillis = millisElapsed;
+        mtr4physics$physicsAppliedBeforeProgress = false;
         if (++mtr4physics$headDiagnostics >= 40) {
             mtr4physics$headDiagnostics = 0;
             dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
@@ -65,7 +75,39 @@ public abstract class VehiclePhysicsMixin {
                     "MTR Vehicle.simulateMoving hook active: vehicleClass={}, elapsedMs={}",
                     getClass().getName(), millisElapsed);
         }
-        VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart, mtr4physics$railProgressAtStart, millisElapsed);
+        if (!mtr4physics$physicsAppliedBeforeProgress) {
+            VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
+                    mtr4physics$railProgressAtStart, millisElapsed);
+        }
+    }
+
+    @Redirect(
+            method = "simulateMoving",
+            at = @At(value = "FIELD",
+                    target = "Lorg/mtr/core/data/Vehicle;speed:D",
+                    opcode = Opcodes.GETFIELD,
+                    ordinal = 12),
+            remap = false,
+            require = 0
+    )
+    private double mtr4physics$applyAutomaticPhysicsBeforeProgress(@Coerce Object vehicle) {
+        double mtrSpeed;
+        try {
+            mtrSpeed = findField(vehicle.getClass(), "speed").getDouble(vehicle);
+        } catch (ReflectiveOperationException exception) {
+            return 0;
+        }
+        if (!mtr4physics$physicsAppliedBeforeProgress && !VehiclePhysicsRuntime.isManual(vehicle)) {
+            VehiclePhysicsRuntime.applyBeforeProgress(vehicle, mtr4physics$speedAtStart,
+                    mtr4physics$railProgressAtStart, mtr4physics$elapsedMillis);
+            mtr4physics$physicsAppliedBeforeProgress = true;
+            try {
+                return findField(vehicle.getClass(), "speed").getDouble(vehicle);
+            } catch (ReflectiveOperationException ignored) {
+                return mtrSpeed;
+            }
+        }
+        return mtrSpeed;
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
