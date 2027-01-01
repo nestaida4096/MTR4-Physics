@@ -48,7 +48,17 @@ public final class VehicleStateApi {
         }
     }
 
+    public record Position(String dimension, double x, double y, double z) {
+        public Position {
+            if (dimension == null || dimension.isBlank()
+                    || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                throw new IllegalArgumentException("Invalid vehicle position");
+            }
+        }
+    }
+
     private static final ConcurrentMap<Long, Snapshot> LATEST = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<Long, Position> POSITIONS = new ConcurrentHashMap<>();
 
     private VehicleStateApi() {}
 
@@ -102,6 +112,28 @@ public final class VehicleStateApi {
         return value == null ? OptionalDouble.empty() : OptionalDouble.of(value.brakeCylinderPressureKpa());
     }
 
+    /** Publishes the last server-known position used to scope state sync to nearby players. */
+    public static void publishPosition(long vehicleId, String dimension, double x, double y, double z) {
+        try {
+            POSITIONS.put(vehicleId, new Position(dimension, x, y, z));
+        } catch (IllegalArgumentException ignored) {
+            POSITIONS.remove(vehicleId);
+        }
+    }
+
+    /** True only when a live vehicle is in the same dimension and within the requested radius. */
+    public static boolean isNearby(long vehicleId, String dimension,
+            double x, double y, double z, double radiusBlocks) {
+        Position position = POSITIONS.get(vehicleId);
+        if (position == null || dimension == null || !dimension.equals(position.dimension())
+                || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Double.isFinite(radiusBlocks) || radiusBlocks < 0) return false;
+        double dx = position.x() - x;
+        double dy = position.y() - y;
+        double dz = position.z() - z;
+        return dx * dx + dy * dy + dz * dz <= radiusBlocks * radiusBlocks;
+    }
+
     /** Complete snapshots for the networking layer; IDs remain long throughout. */
     public static List<Snapshot> getAllSnapshots() {
         return List.copyOf(LATEST.values());
@@ -115,9 +147,10 @@ public final class VehicleStateApi {
     /** Clears client-side remote data when a multiplayer session ends. */
     public static void clearRemote() {
         LATEST.clear();
+        POSITIONS.clear();
     }
 
-    static void remove(long vehicleId) { LATEST.remove(vehicleId); }
+    static void remove(long vehicleId) { LATEST.remove(vehicleId); POSITIONS.remove(vehicleId); }
 
     // Existing lifecycle code keeps its decimal-string internal key.
     static void remove(String vehicleId) {
@@ -126,7 +159,7 @@ public final class VehicleStateApi {
         catch (NumberFormatException ignored) { }
     }
 
-    static void clear() { LATEST.clear(); }
+    static void clear() { LATEST.clear(); POSITIONS.clear(); }
 
     private static boolean finiteNonNegative(double value) {
         return Double.isFinite(value) && value >= 0;
