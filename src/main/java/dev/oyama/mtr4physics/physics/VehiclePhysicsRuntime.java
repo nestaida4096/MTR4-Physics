@@ -932,9 +932,20 @@ public final class VehiclePhysicsRuntime {
 
     private static Object invoke(Object target, String name, Class<?> parameterType, Object value)
             throws ReflectiveOperationException {
-        Method method = target.getClass().getMethod(name, parameterType);
-        method.setAccessible(true);
-        return method.invoke(target, value);
+        Class<?> current = target.getClass();
+        while (current != null) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (method.getName().equals(name)
+                        && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0].equals(parameterType)) {
+                    method.setAccessible(true);
+                    return method.invoke(target, value);
+                }
+            }
+            current = current.getSuperclass();
+        }
+        throw new NoSuchMethodException(target.getClass().getName() + "." + name
+                + "(" + parameterType.getName() + ")");
     }
 
     private static double optionalNumber(Object target, String field, double fallback) {
