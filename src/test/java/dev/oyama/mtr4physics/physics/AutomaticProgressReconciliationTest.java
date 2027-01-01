@@ -50,7 +50,7 @@ class AutomaticProgressReconciliationTest {
     @Test
     void detectsActualRepeatWrapUsingMtrIncrement() {
         assertTrue(AutomaticProgressReconciliation.isRouteRepeatWrap(
-                true, 998.0, 4.0, 0.0002, 10, 1000.0));
+                true, 999.999, 4.0, 0.0002, 10, 1000.0));
     }
 
     @Test
@@ -62,6 +62,6 @@ class AutomaticProgressReconciliationTest {
     @Test
     void doesNotDetectWrapWithoutRepeatConfigured() {
         assertFalse(AutomaticProgressReconciliation.isRouteRepeatWrap(
-                false, 998.0, 4.0, 0.0002, 10, 1000.0));
+                false, 999.999, 4.0, 0.0002, 10, 1000.0));
     }
 }
