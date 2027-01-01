@@ -309,6 +309,16 @@ public final class VehiclePhysicsRuntime {
             double tractionScale = powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 0.0;
             double brakeScale = powerLevel < 0 ? Math.min(1.0, Math.abs(powerLevel) / 7.0) : 0.0;
 
+            // Regeneration needs both a receptive electrical section and a moving
+            // motor. Electrical compatibility alone must never create standstill current.
+            double regenerationSpeedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
+            double regenerativeKw = powerLevel < 0 && powerLevel > -8
+                    && regenerationSpeedMps > 0.05
+                    ? configured.stream().filter(CarPhysicsConfig::motorized)
+                    .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
+                            * MotorControlModel.regenerativeFactor(car,
+                                    Math.min(0.65, brakeScale * 0.65), regenerationSpeedMps)).sum() : 0;
+
             // Electrical section membership is an explicit persisted mapping. No
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
             ElectricalSystemModel.VehicleState electricalState = null;
@@ -352,11 +362,6 @@ public final class VehiclePhysicsRuntime {
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * MotorControlModel.tractionFactor(car, tractionScaleForDemand,
                                         tractionSpeedMps)).sum() : 0;
-                double regenerativeKw = powerLevel < 0 && powerLevel > -8 && speedAtStartMPerMs * 1000.0 > 0.05
-                        ? configured.stream().filter(CarPhysicsConfig::motorized)
-                        .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
-                                * MotorControlModel.regenerativeFactor(car,
-                                        Math.min(0.65, brakeScale * 0.65), tractionSpeedMps)).sum() : 0;
                 if (sectionId != null) {
                     ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
                     if (supply == null) {
@@ -418,8 +423,11 @@ public final class VehiclePhysicsRuntime {
             }
 
             double dcRegenerationCapability = MotorControlModel.regenerativeCapability(
-                    configured, Math.max(0, speedAtStartMPerMs * 1000.0));
-            boolean regenerationAvailable = electricalState != null
+                    configured, regenerationSpeedMps);
+            boolean regenerationDemandActive = regenerativeKw > 1.0E-6
+                    && regenerationSpeedMps > 0.05;
+            boolean regenerationAvailable = regenerationDemandActive
+                    && electricalState != null
                     && electricalState.regenerativeBrakingAvailable()
                     && dcRegenerationCapability > 1.0E-6;
             double effectiveBrakeScale = brakeScale;
@@ -547,6 +555,9 @@ public final class VehiclePhysicsRuntime {
                         liveElectrical.regenerativeBrakingAvailable(),
                         true, true, liveElectrical.tractionPowerFactor()));
                 List<Double> perCarMotorCurrent = new ArrayList<>(configured.size());
+                boolean regenerativeCurrentActive = regenerationDemandActive
+                        && liveElectrical.regenerativeBrakingAvailable()
+                        && regenerativeKw > 1.0E-6;
                 for (CarPhysicsConfig car : configured) {
                     double currentA = 0;
                     if (car.motorized() && electrical.voltageV() > 1.0) {
@@ -554,7 +565,7 @@ public final class VehiclePhysicsRuntime {
                             currentA = car.motorPowerKwPerMotor() * car.motorCount()
                                     * tractionScale * 1000.0 / electrical.voltageV();
                         } else if (powerLevel < 0 && powerLevel > -8
-                                && liveElectrical.regenerativeBrakingAvailable()) {
+                                && regenerativeCurrentActive) {
                             currentA = -car.motorPowerKwPerMotor() * car.motorCount()
                                     * Math.min(0.65, brakeScale * 0.65)
                                     * MotorControlModel.regenerativeCapability(List.of(car),
