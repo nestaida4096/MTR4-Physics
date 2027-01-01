@@ -210,6 +210,38 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    /**
+     * MTR's stopped-station path uses exact PathData start-distance equality.
+     * Normalize only when both the vehicle and MTR target are within tolerance
+     * of the same boundary, keeping floating-point error out of that contract.
+     */
+    public static void normalizeStationStopPosition(Object vehicle) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) return;
+            double speedMps = Math.abs(((Number) read(vehicle, "speed")).doubleValue()) * 1000.0;
+            if (speedMps > 0.05) return;
+
+            Object extra = read(vehicle, "vehicleExtraData");
+            double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            double stoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
+            Object pathObject = read(extra, "immutablePath");
+            if (!(pathObject instanceof List<?> path) || path.isEmpty()) return;
+
+            List<Double> boundaries = new ArrayList<>(path.size());
+            for (Object pathData : path) {
+                double startDistance = ((Number) invoke(pathData, "getStartDistance")).doubleValue();
+                boundaries.add(startDistance);
+            }
+            double normalized = StationStopBoundary.normalize(progress, stoppingPoint,
+                    boundaries, StationStopBoundary.DEFAULT_TOLERANCE_METERS);
+            if (Double.isFinite(normalized) && Math.abs(normalized - progress) > 1.0E-9) {
+                write(vehicle, "railProgress", normalized);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Tolerance normalization is a compatibility aid only; never interrupt MTR's stop simulation.
+        }
+    }
+
     public static void apply(Object vehicle, double speedAtStartMPerMs, double railProgressAtStart, long elapsedMillis) {
         String entryVehicleId = "UNKNOWN";
         try {
@@ -508,9 +540,8 @@ public final class VehiclePhysicsRuntime {
             // short of the exact PathData boundary. MTR then treats it as a stop
             // outside a station and may immediately dispatch it again. In automatic
             // operation, finish this stop at MTR's explicit stopping coordinate.
-            boolean stoppedEarlyAtMtrTarget = AutomaticStopAlignment.shouldSnapToMtrStop(
-                    manual, preserveMtrMovementState, targetSpeedMps, candidateMps,
-                    railProgressAtStart, mtrStoppingPoint);
+            boolean stoppedEarlyAtMtrTarget = AutomaticStopAlignment.shouldPreservePostMtrPosition(
+                    manual, preserveMtrMovementState, targetSpeedMps, candidateMps);
             double appliedMps = preserveMtrMovementState
                     ? Math.max(0, speedAfterMtr * 1000.0)
                     : stoppedEarlyAtMtrTarget ? 0 : candidateMps;
@@ -521,9 +552,10 @@ public final class VehiclePhysicsRuntime {
                 // The shared physics integration resumes on the next moving tick.
                 finalRailProgress = railProgress;
             } else if (stoppedEarlyAtMtrTarget) {
-                // Align to the station/block stop, rather than rewinding to the
-                // pre-MTR HEAD position because the physical candidate reached zero.
-                finalRailProgress = Math.max(railProgress, mtrStoppingPoint);
+                // Preserve the position MTR produced during this movement step.
+                // Station recognition is normalized with a positional tolerance
+                // at simulateStopped HEAD, not by jumping to the exact MTR target.
+                finalRailProgress = railProgress;
                 write(vehicle, "speed", 0.0);
                 write(vehicle, "railProgress", finalRailProgress);
             } else {
