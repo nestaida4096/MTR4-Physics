@@ -243,6 +243,18 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    public static double preserveAutomaticStopPosition(Object vehicle, double requestedStopPosition) {
+        try {
+            if (isManual(vehicle)) return requestedStopPosition;
+            double currentProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            return AutomaticProgressReconciliation.preserveAutomaticStopPosition(
+                    false, currentProgress, requestedStopPosition);
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            // Keep MTR's native behavior if this compatibility guard cannot inspect the vehicle.
+            return requestedStopPosition;
+        }
+    }
+
     public static boolean isManual(Object vehicle) {
         try {
             Object extra = read(vehicle, "vehicleExtraData");
