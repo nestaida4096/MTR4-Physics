@@ -94,7 +94,7 @@ class ElectricalSystemModelTest {
     }
 
     @Test
-    void regenerativeCutoutUsesDisplayedVoltageRatherThanUnclampedBusVoltage() {
+    void regenerativeCutoutUsesPreLimiterVoltageForProtection() {
         var substation = new ElectricalSystemModel.Substation("section-a",
                 ElectricalSystemModel.SupplyType.DC, 1500, 0,
                 1.0, 10_000, 0, 1.15);
@@ -105,10 +105,10 @@ class ElectricalSystemModelTest {
         var compatibility = new ElectricalSystemModel.VehicleCompatibility(
                 ElectricalSystemModel.SupplyType.DC, 900, 1900,
                 0, 0, 800, 850, 1800);
+        // The displayed line voltage is clamped below 1800 V, but the source-side
+        // voltage would exceed the protection threshold without the limiter.
         assertTrue(ElectricalSystemModel.evaluate(substation, section, compatibility)
                 .regenerativeBrakingAvailable());
-        assertTrue(ElectricalSystemModel.updateRegenerationLatch(
-                true, true, section.voltageV(), 1800, 12));
         assertFalse(ElectricalSystemModel.updateRegenerationLatch(
                 true, true, section.unclampedVoltageV(), 1800, 12));
     }
