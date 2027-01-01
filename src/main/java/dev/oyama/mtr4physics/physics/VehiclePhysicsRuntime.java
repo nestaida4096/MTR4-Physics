@@ -283,12 +283,11 @@ public final class VehiclePhysicsRuntime {
                     && speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
             boolean preserveMtrMovementState = startedThisTick
                     || arrivedThisTick || remainedStoppedThisTick;
-            double targetSpeedMps = -1;
+            double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
+            double mtrStoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
             double stoppingDistanceM = Double.POSITIVE_INFINITY;
             if (!clientside) {
-                targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
-                double stoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
-                stoppingDistanceM = stoppingPoint - railProgress;
+                stoppingDistanceM = mtrStoppingPoint - railProgress;
 
                 // MTR's native -8 EB remains authoritative. Normal ATO is replaced
                 // with a multi-notch controller; manual driving is never modified.
@@ -496,19 +495,29 @@ public final class VehiclePhysicsRuntime {
                 speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
-            // Both logical sides integrate the same physical model. The server
-            // still owns the authoritative vehicle state and synchronizes it through
-            // MTR, while the client predicts automatic and manual motion locally.
-            // ATO notch selection remains server-side; the synchronized notch is the
-            // shared input to this calculation.
+            // If our physical braking reaches zero before MTR's native stopping
+            // envelope does, stopping at railProgressAtStart leaves the consist just
+            // short of the exact PathData boundary. MTR then treats it as a stop
+            // outside a station and may immediately dispatch it again. In automatic
+            // operation, finish this stop at MTR's explicit stopping coordinate.
+            boolean stoppedEarlyAtMtrTarget = AutomaticStopAlignment.shouldSnapToMtrStop(
+                    manual, preserveMtrMovementState, targetSpeedMps, candidateMps,
+                    railProgressAtStart, mtrStoppingPoint);
             double appliedMps = preserveMtrMovementState
-                    ? Math.max(0, speedAfterMtr * 1000.0) : candidateMps;
+                    ? Math.max(0, speedAfterMtr * 1000.0)
+                    : stoppedEarlyAtMtrTarget ? 0 : candidateMps;
             double appliedMPerMs = appliedMps / 1000.0;
             double finalRailProgress;
             if (preserveMtrMovementState) {
                 // Keep MTR's exact startup, station-arrival, or stopped/dwell state.
                 // The shared physics integration resumes on the next moving tick.
                 finalRailProgress = railProgress;
+            } else if (stoppedEarlyAtMtrTarget) {
+                // Align to the station/block stop, rather than rewinding to the
+                // pre-MTR HEAD position because the physical candidate reached zero.
+                finalRailProgress = Math.max(railProgress, mtrStoppingPoint);
+                write(vehicle, "speed", 0.0);
+                write(vehicle, "railProgress", finalRailProgress);
             } else {
                 write(vehicle, "speed", appliedMPerMs);
                 finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
