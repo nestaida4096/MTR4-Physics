@@ -75,9 +75,12 @@ public final class TrainPhysics {
         double adhesionLimit = mass * GRAVITY * brakeCalibration.adhesionCoefficient();
         double brakeDeceleration = Math.min(requestedBrakeForce, adhesionLimit) / mass;
         double rollingDeceleration = GRAVITY * DEFAULT_ROLLING_RESISTANCE_COEFFICIENT;
+        double aerodynamicDeceleration = AerodynamicResistanceModel.decelerationMps2(
+                speedMps, mass, cars.size());
         double gradeAcceleration = GradeModel.accelerationAlongTrackMps2(gradeRiseOverRun);
 
-        return tractionAcceleration - rollingDeceleration + gradeAcceleration - brakeDeceleration;
+        return tractionAcceleration - rollingDeceleration - aerodynamicDeceleration
+                + gradeAcceleration - brakeDeceleration;
     }
 
     private static boolean unitInterval(double value) {
