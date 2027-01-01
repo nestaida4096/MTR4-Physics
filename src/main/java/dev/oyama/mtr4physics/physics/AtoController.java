@@ -11,11 +11,17 @@ public final class AtoController {
     private static final double TRACTION_ENTER_ERROR_MPS = 0.45;
     private static final double TRACTION_EXIT_ERROR_MPS = 0.18;
     private static final double BRAKE_ENTER_ERROR_MPS = 0.25;
+    private static final double BRAKE_RELEASE_ERROR_MPS = 0.12;
     private static final long MIN_NOTCH_HOLD_MILLIS = 350;
+    private static final long MIN_BRAKE_HOLD_MILLIS = 250;
+    private static final long BRAKE_STEP_INTERVAL_MILLIS = 150;
+    private static final long POST_BRAKE_NEUTRAL_MILLIS = 200;
 
     public static final class State {
         private int lastNotch;
         private long notchHoldMillis;
+        private long brakeHoldMillis;
+        private long postBrakeNeutralMillis;
         private boolean initialized;
 
         public int lastNotch() {
@@ -32,7 +38,8 @@ public final class AtoController {
 
     /**
      * Selects a notch from target-speed error and stopping-distance demand.
-     * P6/P7 are reserved for delayed operation. B6/B7 remain service brakes.
+     * Brake application/escalation is immediate; release and reduction are
+     * hysteretic and rate-limited so small per-tick changes cannot chatter B/N.
      */
     public static int selectNotch(State state, double speedMps, double targetSpeedMps,
                                   double stoppingDistanceM, double maximumAccelerationMps2,
@@ -47,39 +54,81 @@ public final class AtoController {
             throw new IllegalArgumentException("Invalid ATO controller input");
         }
 
+        final double speedError = targetSpeedMps >= 0 ? targetSpeedMps - speedMps : Double.NaN;
         final int requested;
         if (targetSpeedMps < 0) {
-            if (stoppingDistanceM <= 0.05 || speedMps <= 0.02) {
+            if (speedMps <= 0.02) {
                 requested = 0;
             } else {
-                double required = speedMps * speedMps / (2.0 * stoppingDistanceM);
+                double remainingDistance = Math.max(0.01, stoppingDistanceM);
+                double required = speedMps * speedMps / (2.0 * remainingDistance);
                 requested = -brakeNotch(required, maximumServiceDecelerationMps2);
             }
+        } else if (speedError < -BRAKE_ENTER_ERROR_MPS
+                || state.lastNotch < 0 && speedError < BRAKE_RELEASE_ERROR_MPS) {
+            double required = Math.max(0.12, Math.min(maximumServiceDecelerationMps2,
+                    Math.max(0.0, -speedError) * 0.65));
+            requested = -brakeNotch(required, maximumServiceDecelerationMps2);
+        } else if (speedError > TRACTION_ENTER_ERROR_MPS) {
+            int maximumNotch = delayed ? 7 : 5;
+            double normalized = Math.min(1.0, speedError / (delayed ? 2.4 : 2.0));
+            requested = Math.max(1, Math.min(maximumNotch,
+                    (int) Math.ceil(normalized * maximumNotch)));
+        } else if (speedError < TRACTION_EXIT_ERROR_MPS && state.lastNotch > 0
+                && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
+            requested = state.lastNotch;
         } else {
-            double error = targetSpeedMps - speedMps;
-            if (error < -BRAKE_ENTER_ERROR_MPS) {
-                double required = Math.max(0.12, Math.min(maximumServiceDecelerationMps2,
-                        (-error) * 0.65));
-                requested = -brakeNotch(required, maximumServiceDecelerationMps2);
-            } else if (error > TRACTION_ENTER_ERROR_MPS) {
-                int maximumNotch = delayed ? 7 : 5;
-                double normalized = Math.min(1.0, error / (delayed ? 2.4 : 2.0));
-                requested = Math.max(1, Math.min(maximumNotch,
-                        (int) Math.ceil(normalized * maximumNotch)));
-            } else if (error < TRACTION_EXIT_ERROR_MPS && state.lastNotch > 0
-                    && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
-                requested = state.lastNotch;
-            } else {
-                requested = 0;
-            }
+            requested = 0;
         }
 
-        // Safety braking takes effect immediately; notch dwell only damps P/N chatter.
         int selected = requested;
-        if (state.initialized && requested >= 0 && state.lastNotch >= 0
-                && requested != state.lastNotch && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
+        if (state.lastNotch < 0) {
+            state.brakeHoldMillis = Math.min(MIN_BRAKE_HOLD_MILLIS,
+                    state.brakeHoldMillis + elapsedMillis);
+            if (requested < 0) {
+                // Stronger braking is never delayed. Weaker braking is released
+                // one notch at a time to avoid abrupt B/N oscillation.
+                if (requested < state.lastNotch) {
+                    selected = requested;
+                    state.brakeHoldMillis = 0;
+                } else if (requested > state.lastNotch
+                        && state.brakeHoldMillis >= BRAKE_STEP_INTERVAL_MILLIS) {
+                    selected = Math.min(requested, state.lastNotch + 1);
+                    state.brakeHoldMillis = 0;
+                } else {
+                    selected = state.lastNotch;
+                }
+            } else {
+                boolean stopReached = targetSpeedMps < 0 && speedMps <= 0.02;
+                boolean speedRecovered = targetSpeedMps >= 0
+                        && speedError >= BRAKE_RELEASE_ERROR_MPS;
+                if (stopReached || speedRecovered
+                        && state.brakeHoldMillis >= MIN_BRAKE_HOLD_MILLIS) {
+                    selected = 0;
+                    state.postBrakeNeutralMillis = POST_BRAKE_NEUTRAL_MILLIS;
+                    state.brakeHoldMillis = 0;
+                } else {
+                    selected = state.lastNotch;
+                }
+            }
+        } else if (requested < 0) {
+            // Braking entry and escalation are immediate; only release is damped.
+            selected = requested;
+            state.brakeHoldMillis = 0;
+        } else if (requested >= 0 && state.initialized
+                && state.lastNotch >= 0 && requested != state.lastNotch
+                && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
             selected = state.lastNotch;
         }
+
+        if (selected == 0 && requested > 0 && state.postBrakeNeutralMillis > 0) {
+            selected = 0;
+            state.postBrakeNeutralMillis = Math.max(0,
+                    state.postBrakeNeutralMillis - elapsedMillis);
+        } else if (selected > 0) {
+            state.postBrakeNeutralMillis = 0;
+        }
+
         if (selected != state.lastNotch) {
             state.lastNotch = selected;
             state.initialized = true;
