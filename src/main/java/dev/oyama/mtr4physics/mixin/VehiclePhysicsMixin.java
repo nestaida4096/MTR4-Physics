@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -75,8 +76,7 @@ public abstract class VehiclePhysicsMixin {
                     "MTR Vehicle.simulateMoving hook active: vehicleClass={}, elapsedMs={}",
                     getClass().getName(), millisElapsed);
         }
-        if (!VehiclePhysicsRuntime.isClientside(this)
-                && !mtr4physics$physicsAppliedBeforeProgress) {
+        if (!mtr4physics$physicsAppliedBeforeProgress) {
             VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
                     mtr4physics$railProgressAtStart, millisElapsed);
         }
@@ -116,25 +116,6 @@ public abstract class VehiclePhysicsMixin {
             at = @At(value = "FIELD",
                     target = "Lorg/mtr/core/data/Vehicle;railProgress:D",
                     opcode = Opcodes.PUTFIELD,
-                    ordinal = 0),
-            remap = false,
-            require = 1
-    )
-    private void mtr4physics$keepClientProgressServerAuthoritative(@Coerce Object vehicle,
-                                                                   double requestedProgress) {
-        double adjusted = VehiclePhysicsRuntime.resolveClientProgressWrite(vehicle, requestedProgress);
-        try {
-            findField(vehicle.getClass(), "railProgress").setDouble(vehicle, adjusted);
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Could not preserve server-authoritative client progress", exception);
-        }
-    }
-
-    @Redirect(
-            method = "simulateMoving",
-            at = @At(value = "FIELD",
-                    target = "Lorg/mtr/core/data/Vehicle;railProgress:D",
-                    opcode = Opcodes.PUTFIELD,
                     ordinal = 1),
             remap = false,
             require = 1
@@ -148,6 +129,18 @@ public abstract class VehiclePhysicsMixin {
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Could not apply automatic stop-position reconciliation", exception);
         }
+    }
+
+    @ModifyArg(
+            method = "writeVehiclePositions",
+            at = @At(value = "INVOKE",
+                    target = "Lorg/mtr/core/data/Client;update(Lorg/mtr/core/data/Vehicle;ZI)V"),
+            index = 1,
+            remap = false,
+            require = 1
+    )
+    private boolean mtr4physics$syncPhysicsMotionEveryTick(boolean needsUpdate) {
+        return needsUpdate || VehiclePhysicsRuntime.shouldSyncMotionEveryTick(this);
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
