@@ -33,7 +33,9 @@ public final class LateralMotionRuntime {
             int carCount = ((Number) invoke(cars, "size")).intValue();
             if (carCount <= 0) return;
 
-            double lateralAcceleration = sampleCurveAcceleration(vehicle, railProgress, speedMps);
+            double lateralAcceleration = speedMps < 2.0
+                    ? 0 : Math.max(-1.5, Math.min(1.5,
+                            sampleCurveAcceleration(vehicle, railProgress, speedMps)));
             List<CarPhysicsConfig> configs = MTR4PhysicsClient.getCars(sidingId);
             List<LateralDynamics.State> states = STATES.computeIfAbsent(vehicle, ignored -> {
                 List<LateralDynamics.State> initial = new ArrayList<>();
@@ -51,13 +53,20 @@ public final class LateralMotionRuntime {
                 double mass = configs.size() == carCount ? configs.get(carNumber).massKg() : 40_000;
                 double stiffness = mass * Math.pow(2 * Math.PI * NATURAL_FREQUENCY_HZ, 2);
                 double damping = 2 * DAMPING_RATIO * Math.sqrt(stiffness * mass);
+                Object oscillation = getOscillation.invoke(persistentData, carNumber);
+                if (speedMps < 2.0) {
+                    // Clear accumulated body sway before the final station approach.
+                    // Otherwise a curve response can continue moving the rendered car
+                    // sideways after the train has nearly stopped.
+                    LateralDynamics.State settled = new LateralDynamics.State(0, 0);
+                    states.set(carNumber, settled);
+                    findMethod(oscillation.getClass(), "startOscillation", 1).invoke(oscillation, 0.0);
+                    continue;
+                }
                 LateralDynamics.State next = LateralDynamics.advance(
                         states.get(carNumber), mass, stiffness, damping, lateralAcceleration, dt);
                 states.set(carNumber, next);
-
-                Object oscillation = getOscillation.invoke(persistentData, carNumber);
-                double amplitude = Math.min(1.2,
-                        Math.abs(next.displacementM()) * 10.0 + Math.abs(next.velocityMps()) * 0.15);
+                double amplitude = LateralDynamics.renderAmplitude(next, speedMps);
                 findMethod(oscillation.getClass(), "startOscillation", 1).invoke(oscillation, amplitude);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
