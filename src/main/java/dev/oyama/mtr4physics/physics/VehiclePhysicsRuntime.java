@@ -532,6 +532,9 @@ public final class VehiclePhysicsRuntime {
                 VehicleStateApi.publish(Long.parseLong(runtimeVehicleId), electrical.voltageV(),
                         perCarMotorCurrent, pneumatic.brakePipeKpa(),
                         pneumatic.mainReservoirKpa(), pneumatic.brakeCylinderKpa());
+                double[] statePosition = trackPosition(vehicle, finalRailProgress);
+                VehicleStateApi.publishPosition(Long.parseLong(runtimeVehicleId), safeDimension(vehicle),
+                        statePosition[0], statePosition[1], statePosition[2]);
             }
 
             updateGeneratedSound(vehicle, speedMps, candidateMps,
