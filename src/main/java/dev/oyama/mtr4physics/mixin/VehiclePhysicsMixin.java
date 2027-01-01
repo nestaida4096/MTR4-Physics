@@ -5,7 +5,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -89,7 +88,7 @@ public abstract class VehiclePhysicsMixin {
                     opcode = Opcodes.GETFIELD,
                     ordinal = 14),
             remap = false,
-            require = 0
+            require = 1
     )
     private double mtr4physics$applyAutomaticPhysicsBeforeProgress(@Coerce Object vehicle) {
         double mtrSpeed;
@@ -131,16 +130,16 @@ public abstract class VehiclePhysicsMixin {
         }
     }
 
-    @ModifyArg(
-            method = "writeVehiclePositions",
-            at = @At(value = "INVOKE",
-                    target = "Lorg/mtr/core/data/Client;update(Lorg/mtr/core/data/Vehicle;ZI)V"),
-            index = 1,
-            remap = false,
-            require = 1
-    )
-    private boolean mtr4physics$syncPhysicsMotionEveryTick(boolean needsUpdate) {
-        return needsUpdate || VehiclePhysicsRuntime.shouldSyncMotionEveryTick(this);
+    @Inject(method = "writeVehiclePositions", at = @At("HEAD"), remap = false)
+    private void mtr4physics$beginMotionSyncScope(int currentIndex, @Coerce Object vehiclePositions,
+                                                  CallbackInfo ci) {
+        VehiclePhysicsRuntime.beginMotionSyncScope(this);
+    }
+
+    @Inject(method = "writeVehiclePositions", at = @At("RETURN"), remap = false)
+    private void mtr4physics$endMotionSyncScope(int currentIndex, @Coerce Object vehiclePositions,
+                                                CallbackInfo ci) {
+        VehiclePhysicsRuntime.endMotionSyncScope();
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
