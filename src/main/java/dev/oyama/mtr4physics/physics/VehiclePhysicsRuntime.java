@@ -571,28 +571,20 @@ public final class VehiclePhysicsRuntime {
                 write(vehicle, "railProgress", finalRailProgress);
             } else {
                 write(vehicle, "speed", appliedMPerMs);
-                double physicsRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
-                // MTR has already advanced railProgress before this adapter runs.
-                // In automatic operation, never overwrite that forward movement
-                // with a smaller coordinate from the custom physics integration.
-                // Route-repeat wrap is detected by the reconciliation helper.
-                boolean routeRepeatWrapped = false;
-                if (!manual && railProgress < railProgressAtStart) {
-                    try {
-                        int repeatIndex = ((Number) invoke(extra, "getRepeatIndex2")).intValue();
-                        double totalDistance = ((Number) invoke(extra, "getTotalDistance")).doubleValue();
-                        routeRepeatWrapped = AutomaticProgressReconciliation.isRouteRepeatWrap(
-                                repeatIndex > 0, railProgressAtStart, railProgress,
-                                speedAfterMtr, elapsedMillis, totalDistance);
-                    } catch (ReflectiveOperationException | RuntimeException ignored) {
-                        // If repeat metadata is unavailable, do not guess that a
-                        // backward coordinate is a valid route wrap.
-                    }
+                if (manual) {
+                    // Keep the established manual-driving integration unchanged.
+                    finalRailProgress = railProgressAtStart + appliedMPerMs * elapsedMillis;
+                    write(vehicle, "railProgress", finalRailProgress);
+                } else {
+                    // MTR owns route geometry and has already advanced railProgress
+                    // while calculating the consist's per-car positions for this tick.
+                    // Re-integrating and writing railProgress here makes the scalar
+                    // progress disagree with those already-calculated positions,
+                    // especially when braking changes speed sharply near a stop.
+                    // Feed the custom speed back only; MTR advances the next tick
+                    // along its own path and keeps every car on the selected rails.
+                    finalRailProgress = railProgress;
                 }
-                finalRailProgress = AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        manual, railProgressAtStart, railProgress, physicsRailProgress,
-                        mtrStoppingPoint, routeRepeatWrapped);
-                write(vehicle, "railProgress", finalRailProgress);
             }
             double maximumBrakeCylinderKpa = configured.stream()
                     .mapToDouble(CarPhysicsConfig::brakeCylinderPressureKpa).average().orElse(0);
