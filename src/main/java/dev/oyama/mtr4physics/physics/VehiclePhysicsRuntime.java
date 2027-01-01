@@ -235,19 +235,6 @@ public final class VehiclePhysicsRuntime {
             double speedAfterMtr = ((Number) read(vehicle, "speed")).doubleValue();
             double railProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
-            // MTR may change the movement phase inside simulateMoving /
-            // simulateStopped. Preserve its state on both sides of each boundary:
-            // - startup: simulateStopped() calls startUp() and initializes motion;
-            // - arrival: simulateMoving() clamps progress to the station stop and
-            //   changes speed to zero;
-            // - dwell: simulateStopped() owns the dwell timer and must remain still.
-            // Re-integrating from the HEAD snapshot across any of these boundaries
-            // causes a visible rollback or an unintended creep during station dwell.
-            boolean startedThisTick = speedAtStartMPerMs <= 0 && speedAfterMtr > 0;
-            boolean arrivedThisTick = speedAtStartMPerMs > 0 && speedAfterMtr <= 0;
-            boolean remainedStoppedThisTick = speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
-            boolean preserveMtrMovementState = startedThisTick
-                    || arrivedThisTick || remainedStoppedThisTick;
             RuntimeState runtimeState = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
 
             List<CarPhysicsConfig> configured = clientside
@@ -285,6 +272,17 @@ public final class VehiclePhysicsRuntime {
             boolean manual = clientside
                     ? Boolean.TRUE.equals(invoke(extra, "getIsCurrentlyManual"))
                     : Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
+            // Preserve the existing manual-operation path. The additional arrival
+            // and dwell guards are automatic-only; manual traction/braking integration
+            // remains unchanged.
+            boolean startedThisTick = !clientside
+                    && speedAtStartMPerMs <= 0 && speedAfterMtr > 0;
+            boolean arrivedThisTick = !manual
+                    && speedAtStartMPerMs > 0 && speedAfterMtr <= 0;
+            boolean remainedStoppedThisTick = !manual
+                    && speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
+            boolean preserveMtrMovementState = startedThisTick
+                    || arrivedThisTick || remainedStoppedThisTick;
             double targetSpeedMps = -1;
             double stoppingDistanceM = Double.POSITIVE_INFINITY;
             if (!clientside) {
