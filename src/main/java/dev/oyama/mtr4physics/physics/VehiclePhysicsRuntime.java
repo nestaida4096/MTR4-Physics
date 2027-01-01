@@ -217,7 +217,8 @@ public final class VehiclePhysicsRuntime {
      */
     public static void normalizeStationStopPosition(Object vehicle) {
         try {
-            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) return;
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) return;
             double speedMps = Math.abs(((Number) read(vehicle, "speed")).doubleValue()) * 1000.0;
             if (speedMps > 0.05) return;
 
