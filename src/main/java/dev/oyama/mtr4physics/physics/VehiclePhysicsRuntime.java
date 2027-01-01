@@ -540,6 +540,12 @@ public final class VehiclePhysicsRuntime {
                 speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
             }
             candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
+            if (!clientside) {
+                candidateMps = AutomaticStopAlignment.retainApproachSpeed(
+                        manual, preserveMtrMovementState, targetSpeedMps, candidateMps,
+                        Math.max(0, speedAfterMtr * 1000.0), stoppingDistanceM,
+                        StationStopBoundary.DEFAULT_TOLERANCE_METERS);
+            }
             // If our physical braking reaches zero before MTR's native stopping
             // envelope does, stopping at railProgressAtStart leaves the consist just
             // short of the exact PathData boundary. MTR then treats it as a stop
