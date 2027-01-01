@@ -339,7 +339,9 @@ public final class VehiclePhysicsRuntime {
                 double regenerativeKw = powerLevel < 0 && powerLevel > -8 && speedAtStartMPerMs * 1000.0 > 0.05
                         ? configured.stream().filter(CarPhysicsConfig::motorized)
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
-                                * Math.min(0.65, brakeScale * 0.65)).sum() : 0;
+                                * Math.min(0.65, brakeScale * 0.65)).sum()
+                            * MotorControlModel.regenerativeCapability(configured,
+                                    Math.max(0, speedAtStartMPerMs * 1000.0)) : 0;
                 if (sectionId != null) {
                     ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
                     if (supply == null) {
@@ -400,8 +402,11 @@ public final class VehiclePhysicsRuntime {
                 }
             }
 
+            double dcRegenerationCapability = MotorControlModel.regenerativeCapability(
+                    configured, Math.max(0, speedAtStartMPerMs * 1000.0));
             boolean regenerationAvailable = electricalState != null
-                    && electricalState.regenerativeBrakingAvailable();
+                    && electricalState.regenerativeBrakingAvailable()
+                    && dcRegenerationCapability > 1.0E-6;
             double effectiveBrakeScale = brakeScale;
             double regenerativeDeceleration = 0;
             if (powerLevel < 0 && powerLevel > -8) {
@@ -410,10 +415,11 @@ public final class VehiclePhysicsRuntime {
                         0.35, elapsedMillis / 1000.0);
                 // Electrical braking vanishes immediately at cut-out. Pneumatic
                 // pressure then rises over 350 ms, creating a measurable deceleration dip.
-                effectiveBrakeScale = brakeBlend.pneumaticFraction();
+                effectiveBrakeScale = brakeBlend.pneumaticFraction()
+                        + brakeBlend.regenerativeFraction() * (1.0 - dcRegenerationCapability);
                 regenerativeDeceleration = BrakeModel.brakingDecelerationMps2(
                         configured, BrakeModel.Calibration.provisionalDefault())
-                        * brakeBlend.regenerativeFraction();
+                        * brakeBlend.regenerativeFraction() * dcRegenerationCapability;
             } else {
                 BrakeTransitionModel.advance(runtimeState.brakeTransitionState, 0,
                         regenerationAvailable, 0.35, elapsedMillis / 1000.0);
@@ -438,6 +444,12 @@ public final class VehiclePhysicsRuntime {
                     BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
 
             double dt = elapsedMillis / 1000.0;
+            if (MotorControlModel.isVvvfConsist(configured)) {
+                acceleration = MotorControlModel.limitJerk(
+                        runtimeState.previousAccelerationMps2, acceleration, dt,
+                        MotorControlModel.VVVF_MAX_JERK_MPS3);
+            }
+            runtimeState.previousAccelerationMps2 = acceleration;
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
 
             // Hard server-side interlock: with a positive power command but no
@@ -510,6 +522,8 @@ public final class VehiclePhysicsRuntime {
                                 && liveElectrical.regenerativeBrakingAvailable()) {
                             currentA = -car.motorPowerKwPerMotor() * car.motorCount()
                                     * Math.min(0.65, brakeScale * 0.65)
+                                    * MotorControlModel.regenerativeCapability(List.of(car),
+                                            Math.max(0, speedAtStartMPerMs * 1000.0))
                                     * 1000.0 / electrical.voltageV();
                         }
                     }
@@ -956,6 +970,7 @@ public final class VehiclePhysicsRuntime {
         private double audioBrakePressurePa;
         private PneumaticPressureModel.State pneumaticState = PneumaticPressureModel.initialState();
         private double mainReservoirPressurePa = 850_000;
+        private double previousAccelerationMps2;
         private boolean compressorRunning;
         private LateralDynamics.State lateralState = new LateralDynamics.State(0, 0);
         private SoundEventModel.Intensities sound = new SoundEventModel.Intensities(0, 0, 0, 0, 0, 0);
