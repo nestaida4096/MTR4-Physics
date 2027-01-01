@@ -235,12 +235,19 @@ public final class VehiclePhysicsRuntime {
             double speedAfterMtr = ((Number) read(vehicle, "speed")).doubleValue();
             double railProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
-            // simulateStopped() may call MTR startUp() during this tick. In that
-            // transition MTR has already initialized speed and rail progress after
-            // our HEAD snapshot. Do not overwrite that one-time launch state with
-            // an integration step based on the pre-start zero speed.
-            boolean startedThisTick = !clientside
-                    && speedAtStartMPerMs <= 0 && speedAfterMtr > 0;
+            // MTR may change the movement phase inside simulateMoving /
+            // simulateStopped. Preserve its state on both sides of each boundary:
+            // - startup: simulateStopped() calls startUp() and initializes motion;
+            // - arrival: simulateMoving() clamps progress to the station stop and
+            //   changes speed to zero;
+            // - dwell: simulateStopped() owns the dwell timer and must remain still.
+            // Re-integrating from the HEAD snapshot across any of these boundaries
+            // causes a visible rollback or an unintended creep during station dwell.
+            boolean startedThisTick = speedAtStartMPerMs <= 0 && speedAfterMtr > 0;
+            boolean arrivedThisTick = speedAtStartMPerMs > 0 && speedAfterMtr <= 0;
+            boolean remainedStoppedThisTick = speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
+            boolean preserveMtrMovementState = startedThisTick
+                    || arrivedThisTick || remainedStoppedThisTick;
             RuntimeState runtimeState = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
 
             List<CarPhysicsConfig> configured = clientside
@@ -287,7 +294,7 @@ public final class VehiclePhysicsRuntime {
 
                 // MTR's native -8 EB remains authoritative. Normal ATO is replaced
                 // with a multi-notch controller; manual driving is never modified.
-                if (!manual && powerLevel > -8 && !startedThisTick) {
+                if (!manual && powerLevel > -8 && !preserveMtrMovementState) {
                     double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
                     double maxDeceleration = Math.max(0,
                             ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
@@ -496,12 +503,13 @@ public final class VehiclePhysicsRuntime {
             // MTR, while the client predicts automatic and manual motion locally.
             // ATO notch selection remains server-side; the synchronized notch is the
             // shared input to this calculation.
-            double appliedMps = startedThisTick ? speedMps : candidateMps;
+            double appliedMps = preserveMtrMovementState
+                    ? Math.max(0, speedAfterMtr * 1000.0) : candidateMps;
             double appliedMPerMs = appliedMps / 1000.0;
             double finalRailProgress;
-            if (startedThisTick) {
-                // Preserve the startup step performed by MTR after simulateStopped.
-                // Normal physics integration begins on the following simulateMoving tick.
+            if (preserveMtrMovementState) {
+                // Keep MTR's exact startup, station-arrival, or stopped/dwell state.
+                // The shared physics integration resumes on the next moving tick.
                 finalRailProgress = railProgress;
             } else {
                 write(vehicle, "speed", appliedMPerMs);
