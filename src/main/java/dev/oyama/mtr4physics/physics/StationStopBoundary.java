@@ -7,9 +7,9 @@ import java.util.List;
  * PathData-boundary station-stop comparison.
  *
  * <p>The physics integrator is not required to produce a bit-identical
- * floating-point coordinate. A stopped vehicle is normalized only when both
- * its actual position and MTR's requested stop point are close to the same
- * PathData start boundary.</p>
+ * floating-point coordinate. A stopped vehicle may be advanced to a nearby
+ * PathData start boundary when both its position and MTR's requested stop
+ * point are close. It is never moved backwards.</p>
  */
 final class StationStopBoundary {
     static final double DEFAULT_TOLERANCE_METERS = 0.75;
@@ -32,7 +32,9 @@ final class StationStopBoundary {
             double boundary = boundaryValue;
             double positionDistance = Math.abs(currentProgress - boundary);
             double targetDistance = Math.abs(stoppingPoint - boundary);
-            if (positionDistance <= toleranceMeters && targetDistance <= toleranceMeters
+            if (boundary >= currentProgress
+                    && positionDistance <= toleranceMeters
+                    && targetDistance <= toleranceMeters
                     && positionDistance < nearestDistance) {
                 selected = boundary;
                 nearestDistance = positionDistance;
