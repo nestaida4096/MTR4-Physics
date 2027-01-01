@@ -568,10 +568,11 @@ public final class VehiclePhysicsRuntime {
                 double[] compressorPosition = compressorPosition(vehicle, finalRailProgress, effective);
                 List<double[]> jointPositions = railAxleJointCrossingPositions(
                         vehicle, railProgressAtStart, finalRailProgress, effective.size());
+                List<double[]> bogiePositions = carBogiePositions(vehicle, finalRailProgress, effective);
                 MinecraftVehicleSoundEngine.tick(runtimeVehicleId, runtimeState.sound,
                         speedForAudio, soundPosition[0], soundPosition[1], soundPosition[2],
                         compressorPosition[0], compressorPosition[1], compressorPosition[2],
-                        jointPositions);
+                        jointPositions, bogiePositions);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
@@ -717,6 +718,22 @@ public final class VehiclePhysicsRuntime {
         state.sound = calculated;
         state.previousSpeedMps = Math.max(0, speedMps);
         state.previousBrakePressureKpa = brakePressure;
+    }
+
+    /** Resolve each configured bogie center to its own track position. */
+    private static List<double[]> carBogiePositions(
+            Object vehicle, double progress, List<CarPhysicsConfig> cars) {
+        if (cars == null || cars.isEmpty()) return List.of();
+        List<double[]> positions = new ArrayList<>();
+        for (int carIndex = 0; carIndex < cars.size(); carIndex++) {
+            List<Double> centers = cars.get(carIndex).acoustics().bogieCentersM();
+            if (centers == null || centers.isEmpty()) centers = List.of(2.5, 17.5);
+            for (double centerOffset : centers) {
+                if (positions.size() >= 64) return List.copyOf(positions);
+                positions.add(trackPosition(vehicle, progress - carIndex * 20.0 - centerOffset));
+            }
+        }
+        return List.copyOf(positions);
     }
 
     /** Resolve the sound source to the configured compressor car in the consist. */
