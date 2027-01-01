@@ -17,10 +17,13 @@ final class AutomaticProgressReconciliation {
             double progressAtStart, double progressAfterMtr, double physicsProgress) {
         if (manual || !Double.isFinite(progressAtStart)
                 || !Double.isFinite(progressAfterMtr)
-                || !Double.isFinite(physicsProgress)
-                || progressAfterMtr < progressAtStart) {
+                || !Double.isFinite(physicsProgress)) {
             return physicsProgress;
         }
+        // A decreasing MTR coordinate is a loop wrap, not reverse movement.
+        // Keep the wrapped coordinate emitted by MTR rather than the unwrapped
+        // physics integral based on the pre-wrap distance.
+        if (progressAfterMtr < progressAtStart) return progressAfterMtr;
         return Math.max(progressAfterMtr, physicsProgress);
     }
 }
