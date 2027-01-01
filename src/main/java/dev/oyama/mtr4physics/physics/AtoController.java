@@ -56,7 +56,9 @@ public final class AtoController {
 
         final double speedError = targetSpeedMps >= 0 ? targetSpeedMps - speedMps : Double.NaN;
         final int requested;
-        if (targetSpeedMps < 0) {
+        if (targetSpeedMps <= 0.02 && speedMps <= 0.02) {
+            requested = 0;
+        } else if (targetSpeedMps < 0) {
             if (speedMps <= 0.02) {
                 requested = 0;
             } else {
@@ -99,7 +101,7 @@ public final class AtoController {
                     selected = state.lastNotch;
                 }
             } else {
-                boolean stopReached = targetSpeedMps < 0 && speedMps <= 0.02;
+                boolean stopReached = targetSpeedMps <= 0.02 && speedMps <= 0.02;
                 boolean speedRecovered = targetSpeedMps >= 0
                         && speedError >= BRAKE_RELEASE_ERROR_MPS;
                 if (stopReached || speedRecovered
