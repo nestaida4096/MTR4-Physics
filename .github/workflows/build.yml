@@ -48,10 +48,6 @@ jobs:
             echo "===== $class_name =====" >> build/mtr-api-inspection.txt
             javap -classpath "$MTR_JAR" -p "$class_name" >> build/mtr-api-inspection.txt 2>&1 || true
           done < build/mtr-api-classes.txt
-          echo '===== org.mtr.core.data.Vehicle.simulateMoving bytecode =====' >> build/mtr-api-inspection.txt
-          javap -classpath "$MTR_JAR" -c -p org.mtr.core.data.Vehicle \
-            | sed -n '/private void simulateMoving(/,/private double getPathStoppingPoint()/p' \
-            >> build/mtr-api-inspection.txt
           cat build/mtr-api-classes.txt >> build/mtr-api-inspection.txt
       - name: Upload mod jar and test reports
         if: always()
