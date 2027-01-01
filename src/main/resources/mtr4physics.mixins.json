@@ -4,8 +4,7 @@
   "package": "dev.oyama.mtr4physics.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "VehiclePhysicsMixin",
-    "ClientVehicleSyncMixin"
+    "VehiclePhysicsMixin"
   ],
   "client": [
     "client.SidingScreenMixin",
