@@ -37,12 +37,14 @@ public final class MotorControlModel {
     /*
      * Internal-only DC control characteristics. These values intentionally do not
      * appear in the vehicle GUI: they approximate an automatic resistor controller
-     * (8 traction notches), field weakening (4 steps), and regenerative control
-     * (6 steps). The selected step follows the driver's existing power command.
+     * (8 traction notches), field weakening (4 steps), and DC regeneration with
+     * resistor (6 steps) plus field-added excitation (4 steps). The selected
+     * step follows the driver's existing power command.
      */
     private static final int DC_RESISTOR_STAGES = 8;
     private static final int DC_FIELD_WEAKENING_STAGES = 4;
     private static final int DC_REGEN_STAGES = 6;
+    private static final int DC_FIELD_ADDED_EXCITATION_STAGES = 4;
     private static final double DC_FIELD_WEAKENING_START_MPS = 18.0;
     private static final double DC_FIELD_WEAKENING_END_MPS = 36.0;
 
@@ -69,8 +71,10 @@ public final class MotorControlModel {
         if (car.motorType() != MotorType.DC_SERIES) return command;
         double lowSpeedCapability = clamp((Math.max(0, speedMps) - DC_REGEN_CUTOUT_SPEED_MPS)
                 / (DC_REGEN_FULL_SPEED_MPS - DC_REGEN_CUTOUT_SPEED_MPS));
-        double stage = Math.floor(command * DC_REGEN_STAGES) / DC_REGEN_STAGES;
-        return stage * lowSpeedCapability;
+        double resistorStage = Math.floor(command * DC_REGEN_STAGES) / DC_REGEN_STAGES;
+        double excitationStage = Math.floor(lowSpeedCapability
+                * DC_FIELD_ADDED_EXCITATION_STAGES) / DC_FIELD_ADDED_EXCITATION_STAGES;
+        return resistorStage * excitationStage;
     }
 
     /** Motor-count weighted automatic control response for a mixed consist. */
