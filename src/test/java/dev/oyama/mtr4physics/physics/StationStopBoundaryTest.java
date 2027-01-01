@@ -24,7 +24,7 @@ class StationStopBoundaryTest {
     @Test
     void doesNotSnapWhenMtrStopTargetIsNotAPathBoundary() {
         double normalized = StationStopBoundary.normalize(
-                120.1, 120.1, List.of(120.0), 0.75);
+                120.1, 121.0, List.of(120.0), 0.75);
         assertEquals(120.1, normalized, 1.0e-9);
     }
 
