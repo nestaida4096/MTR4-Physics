@@ -255,24 +255,24 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
-    /** Client render state must follow server-sent rail progress, not predict it independently. */
-    public static double resolveClientProgressWrite(Object vehicle, double requestedProgress) {
+    /**
+     * MTR's ordinary vehicle update omits speed and railProgress unless route
+     * metadata or power commands change. Physics vehicles need those motion fields
+     * synchronized each tick so client prediction cannot accumulate a position
+     * error and then interpolate backwards when a later update arrives.
+     */
+    public static boolean shouldSyncMotionEveryTick(Object vehicle) {
         try {
-            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))) {
-                double currentProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
-                return VehicleProgressAuthority.resolveClientWrite(
-                        true, currentProgress, requestedProgress);
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) {
+                return false;
             }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // Preserve MTR's requested value if the side or coordinate cannot be inspected.
-        }
-        return requestedProgress;
-    }
-
-    public static boolean isClientside(Object vehicle) {
-        try {
-            return Boolean.TRUE.equals(read(vehicle, "isClientside"));
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            double speed = Math.abs(((Number) read(vehicle, "speed")).doubleValue());
+            if (!Double.isFinite(speed) || speed <= 1.0E-6) return false;
+            Object extra = read(vehicle, "vehicleExtraData");
+            long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
+            return !WorldPhysicsSettingsManager.getCars(Long.toString(sidingId)).isEmpty();
+        } catch (ReflectiveOperationException | RuntimeException exception) {
             return false;
         }
     }
