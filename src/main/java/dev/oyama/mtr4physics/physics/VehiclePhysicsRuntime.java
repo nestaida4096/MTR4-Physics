@@ -316,6 +316,12 @@ public final class VehiclePhysicsRuntime {
                     && speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
             boolean preserveMtrMovementState = startedThisTick
                     || arrivedThisTick || remainedStoppedThisTick;
+            if (!manual && (arrivedThisTick || remainedStoppedThisTick || startedThisTick)) {
+                // ATO's notch state belongs to one uninterrupted movement phase.
+                // Clear any service-brake command retained through station dwell
+                // before MTR's next startUp transition can move the vehicle again.
+                runtimeState.atoState.resetForStop();
+            }
             double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
             double mtrStoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
             double stoppingDistanceM = Double.POSITIVE_INFINITY;
