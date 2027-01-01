@@ -31,6 +31,18 @@ public final class AtoController {
         public long notchHoldMillis() {
             return notchHoldMillis;
         }
+
+        /**
+         * A stop separates two independent ATO movement phases. Do not carry a
+         * braking notch or its release timer across station dwell / signal stops.
+         */
+        void resetForStop() {
+            lastNotch = 0;
+            notchHoldMillis = 0;
+            brakeHoldMillis = 0;
+            postBrakeNeutralMillis = 0;
+            initialized = false;
+        }
     }
 
     private AtoController() {
