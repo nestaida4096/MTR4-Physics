@@ -36,4 +36,46 @@ class AtoControllerTest {
                 1.0, 1.0, false, 50);
         assertEquals(first, second);
     }
+
+    @Test void brakingDoesNotReleaseOnSmallSpeedErrorOscillation() {
+        AtoController.State state = new AtoController.State();
+        int braking = AtoController.selectNotch(state, 10.4, 10.0, 100,
+                1.0, 1.0, false, 1000);
+        assertTrue(braking < 0);
+
+        int stillBraking = AtoController.selectNotch(state, 9.8, 10.0, 100,
+                1.0, 1.0, false, 100);
+        assertTrue(stillBraking < 0);
+
+        int releasedAfterRecovery = AtoController.selectNotch(state, 9.7, 10.0, 100,
+                1.0, 1.0, false, 200);
+        assertEquals(0, releasedAfterRecovery);
+    }
+
+    @Test void strongerBrakeAppliesImmediately() {
+        AtoController.State state = new AtoController.State();
+        int first = AtoController.selectNotch(state, 10.3, 10.0, 100,
+                1.0, 1.0, false, 1000);
+        assertTrue(first < 0);
+        int stronger = AtoController.selectNotch(state, 20.0, 10.0, 100,
+                1.0, 1.0, false, 50);
+        assertTrue(stronger < first);
+    }
+
+    @Test void stopEnvelopeStillBrakesWhenLessThanFiveCentimetersRemain() {
+        AtoController.State state = new AtoController.State();
+        int notch = AtoController.selectNotch(state, 1.0, -1.0, 0.01,
+                1.0, 1.0, false, 1000);
+        assertTrue(notch <= -1);
+    }
+
+    @Test void stopBrakeReleasesAtZeroSpeed() {
+        AtoController.State state = new AtoController.State();
+        int braking = AtoController.selectNotch(state, 1.0, 0.0, 0.01,
+                1.0, 1.0, false, 1000);
+        assertTrue(braking < 0);
+        int released = AtoController.selectNotch(state, 0.0, 0.0, 0.0,
+                1.0, 1.0, false, 50);
+        assertEquals(0, released);
+    }
 }
