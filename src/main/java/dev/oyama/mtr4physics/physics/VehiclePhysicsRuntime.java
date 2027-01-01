@@ -570,8 +570,22 @@ public final class VehiclePhysicsRuntime {
                 // In automatic operation, never overwrite that forward movement
                 // with a smaller coordinate from the custom physics integration.
                 // Route-repeat wrap is detected by the reconciliation helper.
+                boolean routeRepeatWrapped = false;
+                if (!manual && railProgress < railProgressAtStart) {
+                    try {
+                        int repeatIndex = ((Number) invoke(extra, "getRepeatIndex2")).intValue();
+                        double totalDistance = ((Number) invoke(extra, "getTotalDistance")).doubleValue();
+                        routeRepeatWrapped = AutomaticProgressReconciliation.isRouteRepeatWrap(
+                                repeatIndex > 0, railProgressAtStart, railProgress,
+                                speedAfterMtr, elapsedMillis, totalDistance);
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // If repeat metadata is unavailable, do not guess that a
+                        // backward coordinate is a valid route wrap.
+                    }
+                }
                 finalRailProgress = AutomaticProgressReconciliation.preserveMtrForwardProgress(
-                        manual, railProgressAtStart, railProgress, physicsRailProgress);
+                        manual, railProgressAtStart, railProgress, physicsRailProgress,
+                        mtrStoppingPoint, routeRepeatWrapped);
                 write(vehicle, "railProgress", finalRailProgress);
             }
             double maximumBrakeCylinderKpa = configured.stream()
