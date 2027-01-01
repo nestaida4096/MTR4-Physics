@@ -456,12 +456,10 @@ public final class VehiclePhysicsRuntime {
 
             double dcRegenerationCapability = MotorControlModel.regenerativeCapability(
                     configured, regenerationSpeedMps);
-            boolean regenerationDemandActive = regenerativeKw > 1.0E-6
-                    && regenerationSpeedMps > 0.05;
-            boolean regenerationAvailable = regenerationDemandActive
-                    && electricalState != null
-                    && electricalState.regenerativeBrakingAvailable()
-                    && dcRegenerationCapability > 1.0E-6;
+            boolean regenerationAvailable = RegenerativeBrakeEligibility.isActive(
+                    powerLevel, regenerationSpeedMps, regenerativeKw,
+                    electricalState != null && electricalState.regenerativeBrakingAvailable(),
+                    dcRegenerationCapability);
             double effectiveBrakeScale = brakeScale;
             double regenerativeDeceleration = 0;
             if (powerLevel < 0 && powerLevel > -8) {
@@ -587,9 +585,9 @@ public final class VehiclePhysicsRuntime {
                         liveElectrical.regenerativeBrakingAvailable(),
                         true, true, liveElectrical.tractionPowerFactor()));
                 List<Double> perCarMotorCurrent = new ArrayList<>(configured.size());
-                boolean regenerativeCurrentActive = regenerationDemandActive
-                        && liveElectrical.regenerativeBrakingAvailable()
-                        && regenerativeKw > 1.0E-6;
+                boolean regenerativeCurrentActive = RegenerativeBrakeEligibility.isActive(
+                        powerLevel, regenerationSpeedMps, regenerativeKw,
+                        liveElectrical.regenerativeBrakingAvailable(), dcRegenerationCapability);
                 for (CarPhysicsConfig car : configured) {
                     double currentA = 0;
                     if (car.motorized() && electrical.voltageV() > 1.0) {
