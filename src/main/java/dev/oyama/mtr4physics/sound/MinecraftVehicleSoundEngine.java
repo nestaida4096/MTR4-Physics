@@ -22,10 +22,29 @@ public final class MinecraftVehicleSoundEngine {
             double speedMps, double x, double y, double z,
             double compressorX, double compressorY, double compressorZ,
             List<double[]> railJointPositions) {
+        tick(vehicleId, sound, speedMps, x, y, z, compressorX, compressorY, compressorZ,
+                railJointPositions, List.of());
+    }
+
+    public static void tick(String vehicleId, SoundEventModel.Intensities sound,
+            double speedMps, double x, double y, double z,
+            double compressorX, double compressorY, double compressorZ,
+            List<double[]> railJointPositions, List<double[]> bogiePositions) {
         if (vehicleId == null || sound == null || !Double.isFinite(x)
                 || !Double.isFinite(y) || !Double.isFinite(z)) return;
-        play(vehicleId, "rolling", speedMps > 2.0, 700, 0.12, 0.9 + speedMps / 100.0,
-                x, y, z);
+        if (bogiePositions == null || bogiePositions.isEmpty()) {
+            play(vehicleId, "rolling", speedMps > 2.0, 700, 0.12, 0.9 + speedMps / 100.0,
+                    x, y, z);
+        } else {
+            for (int i = 0; i < bogiePositions.size(); i++) {
+                double[] bogie = bogiePositions.get(i);
+                if (validPosition(bogie)) {
+                    play(vehicleId + ":bogie:" + i, "rolling", speedMps > 2.0,
+                            700, 0.12, 0.9 + speedMps / 100.0,
+                            bogie[0], bogie[1], bogie[2]);
+                }
+            }
+        }
         // One-shot pulse on the tick where an actual track-node crossing is detected.
         // Pitch is linear: 0 at 0 km/h, 1 at 40 km/h, and continues above 1 thereafter.
         if (railJointPositions != null) {
@@ -47,8 +66,25 @@ public final class MinecraftVehicleSoundEngine {
                 sound.suspension(), 0.9 + speedMps / 100.0, x, y, z);
         play(vehicleId, "stop_impact", sound.stopImpact() > 0.10, 1200,
                 sound.stopImpact(), 1.0, x, y, z);
-        play(vehicleId, "flange", sound.flangeSqueal() > 0.10, 450,
-                sound.flangeSqueal(), 0.9 + speedMps / 100.0, x, y, z);
+        if (bogiePositions == null || bogiePositions.isEmpty()) {
+            play(vehicleId, "flange", sound.flangeSqueal() > 0.10, 450,
+                    sound.flangeSqueal(), 0.9 + speedMps / 100.0, x, y, z);
+        } else {
+            for (int i = 0; i < bogiePositions.size(); i++) {
+                double[] bogie = bogiePositions.get(i);
+                if (validPosition(bogie)) {
+                    play(vehicleId + ":bogie:" + i, "flange", sound.flangeSqueal() > 0.10,
+                            450, sound.flangeSqueal(), 0.9 + speedMps / 100.0,
+                            bogie[0], bogie[1], bogie[2]);
+                }
+            }
+        }
+    }
+
+    private static boolean validPosition(double[] position) {
+        return position != null && position.length >= 3
+                && Double.isFinite(position[0]) && Double.isFinite(position[1])
+                && Double.isFinite(position[2]);
     }
 
     private static void play(String vehicleId, String category, boolean active, long intervalMs,
