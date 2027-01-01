@@ -7,6 +7,7 @@ public final class MotorControlModel {
     private static final double DC_REGEN_CUTOUT_SPEED_MPS = 0.5;
     private static final double DC_REGEN_FULL_SPEED_MPS = 2.0;
     public static final double VVVF_MAX_JERK_MPS3 = 0.75;
+    public static final double GENERAL_MAX_JERK_MPS3 = 1.0;
 
     private MotorControlModel() {}
 
