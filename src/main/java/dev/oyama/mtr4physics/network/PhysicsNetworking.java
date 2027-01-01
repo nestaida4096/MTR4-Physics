@@ -53,12 +53,13 @@ public final class PhysicsNetworking {
                     sendAllSnapshots(handler.player);
                     sendVehicleStateSnapshots(handler.player);
                 }));
-        // Lighting state is small; sync at 4 Hz rather than sending a packet per vehicle tick.
-        // ElectricalRuntime's END_SERVER_TICK callback is registered first and solves before this.
+        // Electrical traction permission and voltage factor are physics inputs,
+        // so synchronize them every server tick. Nearby vehicle-state/UI telemetry
+        // remains at 4 Hz to avoid unnecessary packet traffic.
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            broadcastElectricalStates(server);
             if (++electricalSyncTick >= 5) {
                 electricalSyncTick = 0;
-                broadcastElectricalStates(server);
                 broadcastVehicleStates(server);
             }
         });
