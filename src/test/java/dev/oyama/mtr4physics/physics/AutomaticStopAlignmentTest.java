@@ -42,6 +42,18 @@ class AutomaticStopAlignmentTest {
     }
 
     @Test
+    void mtrMinimumApproachSpeedCannotIncreaseCurrentSpeedDuringBraking() {
+        assertEquals(0.05, AutomaticStopAlignment.retainApproachSpeed(
+                false, false, -1, 0, 0.5, 0.05, 10.0, 0.75), 1.0e-9);
+    }
+
+    @Test
+    void retainsLowerMtrApproachSpeedWhenItIsAlreadyDecelerating() {
+        assertEquals(0.03, AutomaticStopAlignment.retainApproachSpeed(
+                false, false, -1, 0, 0.03, 0.05, 10.0, 0.75), 1.0e-9);
+    }
+
+    @Test
     void allowsPhysicalStopInsideStopTolerance() {
         assertEquals(0.0, AutomaticStopAlignment.retainApproachSpeed(
                 false, false, -1, 0, 0.05, 0.5, 0.75), 1.0e-9);
