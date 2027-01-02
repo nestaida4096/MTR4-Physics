@@ -45,6 +45,56 @@ class ElectricalSystemModelTest {
         assertEquals(0, state.netCurrentA(), 1.0e-9);
     }
 
+    @Test
+    void fiveVoltSupplyCannotPowerA1500VoltVehicle() {
+        var supply = new ElectricalSystemModel.Substation("low-voltage",
+                ElectricalSystemModel.SupplyType.DC, 5, 0,
+                0, 3000, 0, 1.15);
+        var section = ElectricalSystemModel.solve(supply, List.of());
+        var ratedVehicle = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1125, 1875,
+                0, 0, 1200, 1275, 1800);
+        var state = ElectricalSystemModel.evaluate(supply, section, ratedVehicle);
+
+        assertFalse(state.supplyCompatible());
+        assertFalse(state.sivAvailable());
+        assertFalse(state.tractionAvailable());
+        assertFalse(state.regenerativeBrakingAvailable());
+        assertEquals(0, state.tractionPowerFactor(), 1.0e-9);
+    }
+
+    @Test
+    void threeThousandVoltSupplyCannotPowerA1500VoltVehicle() {
+        var supply = new ElectricalSystemModel.Substation("over-voltage",
+                ElectricalSystemModel.SupplyType.DC, 3000, 0,
+                0, 3000, 0, 1.15);
+        var section = ElectricalSystemModel.solve(supply, List.of());
+        var ratedVehicle = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1125, 1875,
+                0, 0, 1200, 1275, 1800);
+        var state = ElectricalSystemModel.evaluate(supply, section, ratedVehicle);
+
+        assertFalse(state.supplyCompatible());
+        assertFalse(state.tractionAvailable());
+        assertFalse(state.regenerativeBrakingAvailable());
+    }
+
+    @Test
+    void regenerationCutsOutAtVehicleRatedThresholdBeforeMaximumSupplyVoltage() {
+        var supply = new ElectricalSystemModel.Substation("regen-cutout",
+                ElectricalSystemModel.SupplyType.DC, 1800, 0,
+                0, 3000, 0, 1.15);
+        var section = ElectricalSystemModel.solve(supply, List.of());
+        var ratedVehicle = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1125, 1875,
+                0, 0, 1200, 1275, 1800);
+        var state = ElectricalSystemModel.evaluate(supply, section, ratedVehicle);
+
+        assertTrue(state.supplyCompatible());
+        assertTrue(state.tractionAvailable());
+        assertFalse(state.regenerativeBrakingAvailable());
+    }
+
     @Test void acFrequencyMustMatchVehicle() {
         var substation = new ElectricalSystemModel.Substation("ac",
                 ElectricalSystemModel.SupplyType.AC, 25000, 50,
