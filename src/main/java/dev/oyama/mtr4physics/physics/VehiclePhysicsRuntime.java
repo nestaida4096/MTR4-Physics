@@ -26,6 +26,7 @@ public final class VehiclePhysicsRuntime {
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> UNBOUND_RAILS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Map<String, Long> ELECTRICAL_DIAGNOSTIC_TIMES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Long> STOP_DIAGNOSTIC_TIMES = new java.util.concurrent.ConcurrentHashMap<>();
 
     private VehiclePhysicsRuntime() {
     }
@@ -440,6 +441,19 @@ public final class VehiclePhysicsRuntime {
             boolean canDepart = AutomaticStationControl.canDepart(
                     stationStop, elapsedDwellMillis, totalDwellMillis,
                     doorCloseWaitMillis, doorsOpen, trackClear);
+            String diagnosticVehicleId = String.valueOf(read(vehicle, "id"));
+            long diagnosticNow = System.currentTimeMillis();
+            Long previousDiagnostic = STOP_DIAGNOSTIC_TIMES.put(diagnosticVehicleId, diagnosticNow);
+            if (previousDiagnostic == null || diagnosticNow - previousDiagnostic >= 2_000) {
+                double stoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
+                int doorMultiplier = ((Number) invoke(extra, "getDoorMultiplier")).intValue();
+                MTR4Physics.LOGGER.info(
+                        "ATO_STOP_DIAG vehicle={} currentIndex={} resolvedIndex={} pathSize={} progress={} stoppingPoint={} speedMps={} stationStop={} dwell={}/{} doors={} doorMultiplier={} doorWaitMs={} blockedDistance={} trackClear={} canDepart={} elapsedMs={}",
+                        diagnosticVehicleId, currentIndex, stopPathIndex, path.size(), progress,
+                        stoppingPoint, speedMps, stationStop, elapsedDwellMillis, totalDwellMillis,
+                        doorsOpen, doorMultiplier, doorCloseWaitMillis, blockedDistance,
+                        trackClear, canDepart, elapsedMillis);
+            }
             if (!canDepart) return 1;
 
             // Dispatch is now entirely owned by this Mod. Do not call MTR startUp:
@@ -472,6 +486,15 @@ public final class VehiclePhysicsRuntime {
             runtimeState.doorCloseRemainingMillis = 0;
             return 2;
         } catch (ReflectiveOperationException | RuntimeException exception) {
+            String diagnosticVehicleId = "unknown";
+            try { diagnosticVehicleId = String.valueOf(read(vehicle, "id")); }
+            catch (ReflectiveOperationException | RuntimeException ignored) { }
+            long diagnosticNow = System.currentTimeMillis();
+            Long previousDiagnostic = STOP_DIAGNOSTIC_TIMES.put("error:" + diagnosticVehicleId, diagnosticNow);
+            if (previousDiagnostic == null || diagnosticNow - previousDiagnostic >= 2_000) {
+                MTR4Physics.LOGGER.error("ATO_STOP_DIAG_ERROR vehicle={} exception={} message={}",
+                        diagnosticVehicleId, exception.getClass().getName(), exception.getMessage(), exception);
+            }
             // Fall back to MTR's native stopped lifecycle if any pinned member
             // is unavailable. The caller only cancels after a complete handling.
             return 0;
