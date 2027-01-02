@@ -176,15 +176,25 @@ public final class ElectricalSystemModel {
                 tractionKw, regenKw, currentLimited, voltageLimited, unclampedVoltage);
     }
 
+    /** Checks the source's rated supply independently from the voltage at the train. */
+    public static boolean isNominalSupplyCompatible(Substation substation,
+            VehicleCompatibility compatibility) {
+        Objects.requireNonNull(substation, "substation");
+        Objects.requireNonNull(compatibility, "compatibility");
+        return substation.supplyType() == compatibility.supplyType()
+                && inRange(substation.nominalVoltageV(),
+                        compatibility.minimumVoltageV(), compatibility.maximumVoltageV())
+                && (substation.supplyType() != SupplyType.AC
+                || inRange(substation.acFrequencyHz(), compatibility.minimumAcFrequencyHz(),
+                        compatibility.maximumAcFrequencyHz()));
+    }
+
     public static VehicleState evaluate(Substation substation, SectionState section,
                                         VehicleCompatibility compatibility) {
         Objects.requireNonNull(substation, "substation");
         Objects.requireNonNull(section, "section");
         Objects.requireNonNull(compatibility, "compatibility");
-        boolean supplyMatch = substation.supplyType() == compatibility.supplyType()
-                && (substation.supplyType() != SupplyType.AC
-                || inRange(substation.acFrequencyHz(), compatibility.minimumAcFrequencyHz(),
-                        compatibility.maximumAcFrequencyHz()));
+        boolean supplyMatch = isNominalSupplyCompatible(substation, compatibility);
         boolean voltageCompatible = section.voltageV() >= compatibility.minimumVoltageV()
                 && section.voltageV() <= compatibility.maximumVoltageV();
         boolean compatible = supplyMatch && voltageCompatible;
