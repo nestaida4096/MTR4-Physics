@@ -63,6 +63,7 @@ public final class VehicleTelemetryApi {
 
     private static final long REMOTE_STALE_AFTER_MILLIS = 1_500;
     private static final ConcurrentMap<String, Snapshot> LATEST = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<String, Long> REMOTE_RECEIVED_AT = new ConcurrentHashMap<>();
     private static final List<Consumer<Snapshot>> LISTENERS = new CopyOnWriteArrayList<>();
 
     private VehicleTelemetryApi() {
@@ -77,9 +78,7 @@ public final class VehicleTelemetryApi {
     /** Returns an immutable copy of current, non-stale vehicle snapshots. */
     public static List<Snapshot> getAllLatest() {
         long now = System.currentTimeMillis();
-        return LATEST.values().stream()
-                .filter(snapshot -> now - snapshot.sampleTimeMillis() <= REMOTE_STALE_AFTER_MILLIS)
-                .toList();
+        return LATEST.values().stream().filter(VehicleTelemetryApi::isFresh).toList();
     }
 
     /** Registers a lightweight callback. Callbacks run on the publishing simulation thread. */
@@ -93,18 +92,25 @@ public final class VehicleTelemetryApi {
     }
 
     static void publish(Snapshot snapshot) {
-        if (storeIfNewer(snapshot)) notifyListeners(snapshot);
+        if (storeIfNewer(snapshot, null)) notifyListeners(snapshot);
     }
 
     /** Accepts an authoritative server snapshot on the client side. */
     public static void receiveRemote(Snapshot snapshot) {
-        if (snapshot != null && storeIfNewer(snapshot)) notifyListeners(snapshot);
+        receiveRemote(snapshot, System.currentTimeMillis());
     }
 
-    private static boolean storeIfNewer(Snapshot snapshot) {
+    static void receiveRemote(Snapshot snapshot, long receivedAtMillis) {
+        if (snapshot != null && receivedAtMillis >= 0
+                && storeIfNewer(snapshot, receivedAtMillis)) notifyListeners(snapshot);
+    }
+
+    private static boolean storeIfNewer(Snapshot snapshot, Long receivedAtMillis) {
         java.util.concurrent.atomic.AtomicBoolean accepted = new java.util.concurrent.atomic.AtomicBoolean();
         LATEST.compute(snapshot.vehicleId(), (id, current) -> {
             if (current == null || snapshot.sampleTimeMillis() >= current.sampleTimeMillis()) {
+                if (receivedAtMillis == null) REMOTE_RECEIVED_AT.remove(snapshot.vehicleId());
+                else REMOTE_RECEIVED_AT.put(snapshot.vehicleId(), receivedAtMillis);
                 accepted.set(true);
                 return snapshot;
             }
@@ -124,21 +130,25 @@ public final class VehicleTelemetryApi {
     }
 
     private static boolean isFresh(Snapshot snapshot) {
-        return snapshot != null
-                && System.currentTimeMillis() - snapshot.sampleTimeMillis() <= REMOTE_STALE_AFTER_MILLIS;
+        if (snapshot == null) return false;
+        long receivedAt = REMOTE_RECEIVED_AT.getOrDefault(snapshot.vehicleId(), snapshot.sampleTimeMillis());
+        return System.currentTimeMillis() - receivedAt <= REMOTE_STALE_AFTER_MILLIS;
     }
 
     static void remove(String vehicleId) {
         LATEST.remove(vehicleId);
+        REMOTE_RECEIVED_AT.remove(vehicleId);
     }
 
     static void clear() {
         LATEST.clear();
+        REMOTE_RECEIVED_AT.clear();
     }
 
     /** Clears client-side remote snapshots when a multiplayer session ends. */
     public static void clearRemote() {
         LATEST.clear();
+        REMOTE_RECEIVED_AT.clear();
     }
 
     private static boolean finiteNonNegative(double value) {
