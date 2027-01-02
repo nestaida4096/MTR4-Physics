@@ -16,9 +16,9 @@ class AutomaticStationControlTest {
 
     @Test
     void shortDwellDoesNotRequestDoorsBeforeTheCloseWindow() {
-        assertEquals(2_500, AutomaticStationControl.doorCloseTimeMillis(5_000));
-        assertFalse(AutomaticStationControl.shouldOpenDoors(1_000, 5_000));
-        assertTrue(AutomaticStationControl.shouldCloseDoors(2_500, 5_000));
+        assertEquals(750, AutomaticStationControl.doorCloseTimeMillis(1_500));
+        assertFalse(AutomaticStationControl.shouldOpenDoors(1_000, 1_500));
+        assertTrue(AutomaticStationControl.shouldCloseDoors(750, 1_500));
     }
 
     @Test
