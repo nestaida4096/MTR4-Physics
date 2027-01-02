@@ -59,6 +59,7 @@ public final class VehicleStateApi {
 
     private static final long REMOTE_STALE_AFTER_MILLIS = 1_500;
     private static final ConcurrentMap<Long, Snapshot> LATEST = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<Long, Long> REMOTE_RECEIVED_AT = new ConcurrentHashMap<>();
     private static final ConcurrentMap<Long, Position> POSITIONS = new ConcurrentHashMap<>();
 
     private VehicleStateApi() {}
@@ -70,6 +71,7 @@ public final class VehicleStateApi {
             LATEST.put(vehicleId, new Snapshot(vehicleId, System.currentTimeMillis(),
                     contactLineVoltageV, motorCurrentByCarA, brakePipePressureKpa,
                     mainReservoirPressureKpa, brakeCylinderPressureKpa));
+            REMOTE_RECEIVED_AT.remove(vehicleId);
         } catch (IllegalArgumentException ignored) {
             // Invalid model output must not interrupt the authoritative simulation.
         }
@@ -137,33 +139,43 @@ public final class VehicleStateApi {
 
     /** Complete snapshots for the networking layer; IDs remain long throughout. */
     public static List<Snapshot> getAllSnapshots() {
-        long now = System.currentTimeMillis();
-        return LATEST.values().stream()
-                .filter(snapshot -> now - snapshot.sampleTimeMillis() <= REMOTE_STALE_AFTER_MILLIS)
-                .toList();
+        return LATEST.values().stream().filter(VehicleStateApi::isFresh).toList();
     }
 
     /** Receives a snapshot without letting an older packet replace newer state. */
     public static void receiveRemote(Snapshot snapshot) {
-        if (snapshot != null) {
-            LATEST.compute(snapshot.vehicleId(), (id, current) ->
-                    current == null || snapshot.sampleTimeMillis() >= current.sampleTimeMillis()
-                            ? snapshot : current);
-        }
+        receiveRemote(snapshot, System.currentTimeMillis());
+    }
+
+    static void receiveRemote(Snapshot snapshot, long receivedAtMillis) {
+        if (snapshot == null || receivedAtMillis < 0) return;
+        LATEST.compute(snapshot.vehicleId(), (id, current) -> {
+            if (current == null || snapshot.sampleTimeMillis() >= current.sampleTimeMillis()) {
+                REMOTE_RECEIVED_AT.put(snapshot.vehicleId(), receivedAtMillis);
+                return snapshot;
+            }
+            return current;
+        });
     }
 
     private static boolean isFresh(Snapshot snapshot) {
-        return snapshot != null
-                && System.currentTimeMillis() - snapshot.sampleTimeMillis() <= REMOTE_STALE_AFTER_MILLIS;
+        if (snapshot == null) return false;
+        long receivedAt = REMOTE_RECEIVED_AT.getOrDefault(snapshot.vehicleId(), snapshot.sampleTimeMillis());
+        return System.currentTimeMillis() - receivedAt <= REMOTE_STALE_AFTER_MILLIS;
     }
 
     /** Clears client-side remote data when a multiplayer session ends. */
     public static void clearRemote() {
         LATEST.clear();
+        REMOTE_RECEIVED_AT.clear();
         POSITIONS.clear();
     }
 
-    static void remove(long vehicleId) { LATEST.remove(vehicleId); POSITIONS.remove(vehicleId); }
+    static void remove(long vehicleId) {
+        LATEST.remove(vehicleId);
+        REMOTE_RECEIVED_AT.remove(vehicleId);
+        POSITIONS.remove(vehicleId);
+    }
 
     // Existing lifecycle code keeps its decimal-string internal key.
     static void remove(String vehicleId) {
@@ -172,7 +184,11 @@ public final class VehicleStateApi {
         catch (NumberFormatException ignored) { }
     }
 
-    static void clear() { LATEST.clear(); POSITIONS.clear(); }
+    static void clear() {
+        LATEST.clear();
+        REMOTE_RECEIVED_AT.clear();
+        POSITIONS.clear();
+    }
 
     private static boolean finiteNonNegative(double value) {
         return Double.isFinite(value) && value >= 0;
