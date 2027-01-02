@@ -155,9 +155,16 @@ public final class ElectricalRuntime {
                 // Reset only the latch at a stop. The electrical compatibility check
                 // still governs whether regeneration can actually be available there.
                 REGENERATION_LATCH.put(demand.vehicleId(), stopped || regenEnabled);
-                STATES.put(demand.vehicleId(), new ElectricalSystemModel.VehicleState(
-                        evaluated.supplyCompatible(), evaluated.sivAvailable(),
-                        evaluated.tractionAvailable(), regenEnabled, evaluated.tractionPowerFactor()));
+                ElectricalSystemModel.VehicleState solvedVehicleState =
+                        new ElectricalSystemModel.VehicleState(
+                                evaluated.supplyCompatible(), evaluated.sivAvailable(),
+                                evaluated.tractionAvailable(), regenEnabled, evaluated.tractionPowerFactor());
+                STATES.put(demand.vehicleId(), solvedVehicleState);
+                // This solve runs before network broadcast at END_SERVER_TICK.
+                // Publish the just-solved electrical state so client prediction uses
+                // the same factor as the server during the following simulation tick.
+                VehicleTelemetryApi.publishSolvedElectrical(demand.vehicleId(),
+                        vehicleSection.voltageV(), vehicleCurrent, solvedVehicleState);
             }
         }
     }
