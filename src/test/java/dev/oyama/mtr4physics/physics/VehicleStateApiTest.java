@@ -51,18 +51,18 @@ class VehicleStateApiTest {
     }
 
     @Test
-    void olderRemoteSnapshotsCannotReplaceNewerSamples() {
+    void latestReceivedRemoteStateWinsWhenServerClockMovesBackward() {
         long vehicleId = Long.MIN_VALUE + 9876;
         long now = System.currentTimeMillis();
-        var newer = new VehicleStateApi.Snapshot(vehicleId, now, 1500,
+        var beforeClockAdjustment = new VehicleStateApi.Snapshot(vehicleId, now, 1500,
                 List.of(20.0), 470, 810, 230);
-        var older = new VehicleStateApi.Snapshot(vehicleId, now - 100, 750,
+        var afterClockAdjustment = new VehicleStateApi.Snapshot(vehicleId, now - 100, 750,
                 List.of(5.0), 500, 850, 0);
-        VehicleStateApi.receiveRemote(newer);
-        VehicleStateApi.receiveRemote(older);
+        VehicleStateApi.receiveRemote(beforeClockAdjustment);
+        VehicleStateApi.receiveRemote(afterClockAdjustment);
 
-        assertEquals(1500, VehicleStateApi.getContactLineVoltageV(vehicleId).orElseThrow());
-        assertEquals(20.0, VehicleStateApi.getMotorCurrentA(vehicleId, 0).orElseThrow());
+        assertEquals(750, VehicleStateApi.getContactLineVoltageV(vehicleId).orElseThrow());
+        assertEquals(5.0, VehicleStateApi.getMotorCurrentA(vehicleId, 0).orElseThrow());
         VehicleStateApi.remove(vehicleId);
     }
 
