@@ -43,19 +43,19 @@ class VehicleTelemetryApiTest {
     }
 
     @Test
-    void olderRemoteTelemetryCannotReplaceNewerSamples() {
+    void latestReceivedRemoteTelemetryWinsEvenWhenServerClockMovesBackward() {
         long now = System.currentTimeMillis();
-        var newer = new VehicleTelemetryApi.Snapshot("train-2", now,
+        var beforeClockAdjustment = new VehicleTelemetryApi.Snapshot("train-2", now,
                 1500, 120, 470, 810, 230, true, true, true);
-        var older = new VehicleTelemetryApi.Snapshot("train-2", now - 100,
+        var afterClockAdjustment = new VehicleTelemetryApi.Snapshot("train-2", now - 100,
                 750, 10, 500, 850, 0, false, false, false);
-        VehicleTelemetryApi.receiveRemote(newer);
-        VehicleTelemetryApi.receiveRemote(older);
+        VehicleTelemetryApi.receiveRemote(beforeClockAdjustment);
+        VehicleTelemetryApi.receiveRemote(afterClockAdjustment);
 
         var current = VehicleTelemetryApi.getLatest("train-2").orElseThrow();
-        assertEquals(1500, current.contactLineVoltageV());
-        assertEquals(120, current.motorCurrentA());
-        assertTrue(current.sivAvailable());
+        assertEquals(750, current.contactLineVoltageV());
+        assertEquals(10, current.motorCurrentA());
+        assertFalse(current.sivAvailable());
         VehicleTelemetryApi.remove("train-2");
     }
 
