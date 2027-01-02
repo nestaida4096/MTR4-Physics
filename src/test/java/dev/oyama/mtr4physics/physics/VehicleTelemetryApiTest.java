@@ -24,6 +24,25 @@ class VehicleTelemetryApiTest {
     }
 
     @Test
+    void remoteFreshnessUsesLocalPacketReceiptInsteadOfServerWallClock() {
+        long now = System.currentTimeMillis();
+        var serverClockBehind = new VehicleTelemetryApi.Snapshot("clock-behind",
+                now - 60_000, 1500, 120, 470, 810, 230, true, true, true);
+        VehicleTelemetryApi.receiveRemote(serverClockBehind);
+        assertEquals(serverClockBehind,
+                VehicleTelemetryApi.getLatest("clock-behind").orElseThrow());
+
+        var serverClockAhead = new VehicleTelemetryApi.Snapshot("clock-ahead",
+                now + 60_000, 1500, 120, 470, 810, 230, true, true, true);
+        VehicleTelemetryApi.receiveRemote(serverClockAhead);
+        assertEquals(serverClockAhead,
+                VehicleTelemetryApi.getLatest("clock-ahead").orElseThrow());
+
+        VehicleTelemetryApi.remove("clock-behind");
+        VehicleTelemetryApi.remove("clock-ahead");
+    }
+
+    @Test
     void olderRemoteTelemetryCannotReplaceNewerSamples() {
         long now = System.currentTimeMillis();
         var newer = new VehicleTelemetryApi.Snapshot("train-2", now,
