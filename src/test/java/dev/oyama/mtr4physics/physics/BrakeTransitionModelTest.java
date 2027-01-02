@@ -39,4 +39,16 @@ class BrakeTransitionModelTest {
         assertEquals(0.85, restored.regenerativeFraction(), 1.0e-9);
         assertEquals(0.15, restored.pneumaticFraction(), 1.0e-9);
     }
+
+    @Test
+    void newServiceStartClearsPreviousRegenerativeCutoutTransition() {
+        BrakeTransitionModel.State state = new BrakeTransitionModel.State();
+        BrakeTransitionModel.advance(state, 1, true, 0.4, 0.05);
+
+        state.reset();
+
+        var restarted = BrakeTransitionModel.advance(state, 1, false, 0.4, 0.0);
+        assertEquals(1.0, restarted.pneumaticFraction(), 1.0e-9);
+        assertFalse(restarted.transitioning());
+    }
 }
