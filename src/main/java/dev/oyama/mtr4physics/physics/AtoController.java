@@ -57,6 +57,19 @@ public final class AtoController {
     }
 
     /**
+     * Use the more conservative of MTR's configured service deceleration and
+     * the consist brake model's available pneumatic deceleration. If one source
+     * is unavailable, retain the other rather than treating it as zero.
+     */
+    static double conservativeServiceDeceleration(double mtrDecelerationMps2,
+            double physicalDecelerationMps2) {
+        double mtr = finiteNonNegative(mtrDecelerationMps2) ? mtrDecelerationMps2 : 0;
+        double physical = finiteNonNegative(physicalDecelerationMps2) ? physicalDecelerationMps2 : 0;
+        if (mtr > 0 && physical > 0) return Math.min(mtr, physical);
+        return Math.max(mtr, physical);
+    }
+
+    /**
      * Selects a notch from target-speed error and stopping-distance demand.
      * Brake application/escalation is immediate; release and reduction are
      * hysteretic and rate-limited so small per-tick changes cannot chatter B/N.
@@ -199,9 +212,8 @@ public final class AtoController {
     }
 
     private static int brakeNotch(double required, double maximum) {
-        if (maximum <= 0.0 || required <= 0.0) {
-            return 1;
-        }
+        if (required <= 0.0) return 1;
+        if (maximum <= 0.0) return 7;
         return Math.max(1, Math.min(7, (int) Math.ceil(required / maximum * 7.0)));
     }
 
