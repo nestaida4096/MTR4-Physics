@@ -62,13 +62,11 @@ public final class ElectricalRuntime {
             substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
         Map<String, ElectricalSystemModel.VehicleCompatibility> configuredCompatibility =
                 WorldPhysicsSettingsManager.getVehicleCompatibility();
-        // Prefer a vehicle-specific profile; retain the siding profile as a migration fallback.
+        // The electrical rating belongs to the actual MTR vehicle ID. A siding
+        // may contain trains with different nominal voltages, so a siding-level
+        // fallback can incorrectly authorize an incompatible train.
         String selectedCompatibilityId = compatibilityId;
         var compatibility = configuredCompatibility.get(selectedCompatibilityId);
-        if (compatibility == null && fallbackCompatibilityId != null) {
-            selectedCompatibilityId = fallbackCompatibilityId;
-            compatibility = configuredCompatibility.get(selectedCompatibilityId);
-        }
         if (substation == null) {
             setUnavailable(vehicleId);
             return unavailable();
