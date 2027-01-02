@@ -276,7 +276,7 @@ public final class VehiclePhysicsRuntime {
             Object extra = read(vehicle, "vehicleExtraData");
             Object pathObject = read(extra, "immutablePath");
             if (!(pathObject instanceof List<?> path) || path.isEmpty()
-                    || currentIndex < 0 || currentIndex >= path.size()) {
+                    ) {
                 return 0;
             }
 
@@ -288,7 +288,7 @@ public final class VehiclePhysicsRuntime {
             // of trusting simulateStopped's currentIndex. MTR may report the
             // preceding segment for an exact boundary (or retain an index selected
             // before the physics position was normalized).
-            int stopPathIndex = currentIndex;
+            int stopPathIndex = Math.max(0, Math.min(currentIndex, path.size() - 1));
             double nearestBoundaryDistance = AutomaticStationControl.STOP_POSITION_EPSILON_METERS;
             for (int i = 0; i < path.size(); i++) {
                 double boundary = ((Number) invoke(path.get(i), "getStartDistance")).doubleValue();
@@ -403,7 +403,7 @@ public final class VehiclePhysicsRuntime {
                     AutomaticStationControl.advanceDoorCloseTimer(
                             runtimeState.doorCloseRemainingMillis, elapsedMillis, justClosedDoors);
 
-            int nextIndex = currentIndex;
+            int nextIndex = stopPathIndex;
             double departureProgress = progress;
             boolean reverseAtDeparture = false;
             if (atNode && stopPathIndex < path.size()) {
@@ -430,7 +430,7 @@ public final class VehiclePhysicsRuntime {
                     departureProgress, defaultPosition);
 
             double blockedDistance = ((Number) invokeWithCompatibleArguments(
-                    vehicle, "railBlockedDistance", currentIndex, departureProgress,
+                    vehicle, "railBlockedDistance", stopPathIndex, departureProgress,
                     0.0, vehiclePositions, true, false)).doubleValue();
             boolean trackClear = blockedDistance < 0;
             long nativeDoorCooldown = Math.max(0,
