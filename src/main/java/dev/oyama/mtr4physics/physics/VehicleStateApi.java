@@ -57,6 +57,7 @@ public final class VehicleStateApi {
         }
     }
 
+    private static final long REMOTE_STALE_AFTER_MILLIS = 1_500;
     private static final ConcurrentMap<Long, Snapshot> LATEST = new ConcurrentHashMap<>();
     private static final ConcurrentMap<Long, Position> POSITIONS = new ConcurrentHashMap<>();
 
@@ -78,7 +79,7 @@ public final class VehicleStateApi {
     public static Optional<State> getState(long vehicleId, int carIndex) {
         if (carIndex < 0) return Optional.empty();
         Snapshot snapshot = LATEST.get(vehicleId);
-        if (snapshot == null || carIndex >= snapshot.motorCurrentByCarA().size()) return Optional.empty();
+        if (!isFresh(snapshot) || carIndex >= snapshot.motorCurrentByCarA().size()) return Optional.empty();
         return Optional.of(new State(vehicleId, snapshot.sampleTimeMillis(),
                 snapshot.contactLineVoltageV(), snapshot.motorCurrentByCarA().get(carIndex),
                 carIndex, snapshot.brakePipePressureKpa(),
@@ -87,29 +88,29 @@ public final class VehicleStateApi {
 
     public static OptionalDouble getContactLineVoltageV(long vehicleId) {
         Snapshot value = LATEST.get(vehicleId);
-        return value == null ? OptionalDouble.empty() : OptionalDouble.of(value.contactLineVoltageV());
+        return !isFresh(value) ? OptionalDouble.empty() : OptionalDouble.of(value.contactLineVoltageV());
     }
 
     public static OptionalDouble getMotorCurrentA(long vehicleId, int carIndex) {
         if (carIndex < 0) return OptionalDouble.empty();
         Snapshot value = LATEST.get(vehicleId);
-        return value == null || carIndex >= value.motorCurrentByCarA().size()
+        return !isFresh(value) || carIndex >= value.motorCurrentByCarA().size()
                 ? OptionalDouble.empty() : OptionalDouble.of(value.motorCurrentByCarA().get(carIndex));
     }
 
     public static OptionalDouble getBrakePipePressureKpa(long vehicleId) {
         Snapshot value = LATEST.get(vehicleId);
-        return value == null ? OptionalDouble.empty() : OptionalDouble.of(value.brakePipePressureKpa());
+        return !isFresh(value) ? OptionalDouble.empty() : OptionalDouble.of(value.brakePipePressureKpa());
     }
 
     public static OptionalDouble getMainReservoirPressureKpa(long vehicleId) {
         Snapshot value = LATEST.get(vehicleId);
-        return value == null ? OptionalDouble.empty() : OptionalDouble.of(value.mainReservoirPressureKpa());
+        return !isFresh(value) ? OptionalDouble.empty() : OptionalDouble.of(value.mainReservoirPressureKpa());
     }
 
     public static OptionalDouble getBrakeCylinderPressureKpa(long vehicleId) {
         Snapshot value = LATEST.get(vehicleId);
-        return value == null ? OptionalDouble.empty() : OptionalDouble.of(value.brakeCylinderPressureKpa());
+        return !isFresh(value) ? OptionalDouble.empty() : OptionalDouble.of(value.brakeCylinderPressureKpa());
     }
 
     /** Publishes the last server-known position used to scope state sync to nearby players. */
@@ -136,12 +137,24 @@ public final class VehicleStateApi {
 
     /** Complete snapshots for the networking layer; IDs remain long throughout. */
     public static List<Snapshot> getAllSnapshots() {
-        return List.copyOf(LATEST.values());
+        long now = System.currentTimeMillis();
+        return LATEST.values().stream()
+                .filter(snapshot -> now - snapshot.sampleTimeMillis() <= REMOTE_STALE_AFTER_MILLIS)
+                .toList();
     }
 
-    /** Receives an authoritative server snapshot on the client side. */
+    /** Receives a snapshot without letting an older packet replace newer state. */
     public static void receiveRemote(Snapshot snapshot) {
-        if (snapshot != null) LATEST.put(snapshot.vehicleId(), snapshot);
+        if (snapshot != null) {
+            LATEST.compute(snapshot.vehicleId(), (id, current) ->
+                    current == null || snapshot.sampleTimeMillis() >= current.sampleTimeMillis()
+                            ? snapshot : current);
+        }
+    }
+
+    private static boolean isFresh(Snapshot snapshot) {
+        return snapshot != null
+                && System.currentTimeMillis() - snapshot.sampleTimeMillis() <= REMOTE_STALE_AFTER_MILLIS;
     }
 
     /** Clears client-side remote data when a multiplayer session ends. */
