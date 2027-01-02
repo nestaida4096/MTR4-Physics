@@ -12,10 +12,12 @@ public final class AtoController {
     private static final double TRACTION_EXIT_ERROR_MPS = 0.18;
     private static final double BRAKE_ENTER_ERROR_MPS = 0.25;
     private static final double BRAKE_RELEASE_ERROR_MPS = 0.12;
-    private static final long MIN_NOTCH_HOLD_MILLIS = 350;
-    private static final long MIN_BRAKE_HOLD_MILLIS = 250;
-    private static final long BRAKE_STEP_INTERVAL_MILLIS = 150;
-    private static final long POST_BRAKE_NEUTRAL_MILLIS = 200;
+    private static final double SPEED_LIMIT_BRAKE_MARGIN_MPS = 0.10;
+    private static final double SPEED_LIMIT_RELEASE_MARGIN_MPS = 0.15;
+    private static final long MIN_NOTCH_HOLD_MILLIS = 500;
+    private static final long MIN_BRAKE_HOLD_MILLIS = 700;
+    private static final long BRAKE_STEP_INTERVAL_MILLIS = 250;
+    private static final long POST_BRAKE_NEUTRAL_MILLIS = 500;
 
     public static final class State {
         private int lastNotch;
@@ -23,6 +25,8 @@ public final class AtoController {
         private long brakeHoldMillis;
         private long postBrakeNeutralMillis;
         private boolean initialized;
+        private boolean stopBrakeLatched;
+        private boolean speedLimitBrakeLatched;
 
         public int lastNotch() {
             return lastNotch;
@@ -42,6 +46,8 @@ public final class AtoController {
             brakeHoldMillis = 0;
             postBrakeNeutralMillis = 0;
             initialized = false;
+            stopBrakeLatched = false;
+            speedLimitBrakeLatched = false;
         }
     }
 
@@ -68,31 +74,53 @@ public final class AtoController {
 
         final double speedError = targetSpeedMps >= 0 ? targetSpeedMps - speedMps : Double.NaN;
         final int requested;
-        if (targetSpeedMps <= 0.02 && speedMps <= 0.02) {
-            requested = 0;
-        } else if (targetSpeedMps < 0) {
+
+        // A speed-limit violation is handled with B7, not by rewriting the
+        // vehicle's speed to the limit. Retain B7 until a small underspeed margin
+        // is reached so floating-point noise cannot repeatedly release/reapply it.
+        boolean speedLimitBrakeRequired = targetSpeedMps >= 0
+                && (speedMps > targetSpeedMps + SPEED_LIMIT_BRAKE_MARGIN_MPS
+                || state.speedLimitBrakeLatched
+                && speedMps > targetSpeedMps - SPEED_LIMIT_RELEASE_MARGIN_MPS);
+        if (speedLimitBrakeRequired) {
+            state.speedLimitBrakeLatched = true;
+            state.stopBrakeLatched = false;
+            requested = -7;
+        } else {
+            state.speedLimitBrakeLatched = false;
+
+            // Once MTR requests a stop, keep the service brake engaged until the
+            // train is effectively stopped. A momentary target-speed update must
+            // not alternate B7 and N while approaching a station.
+            if (targetSpeedMps < 0 && speedMps > 0.02) {
+                state.stopBrakeLatched = true;
+            }
             if (speedMps <= 0.02) {
-                requested = 0;
-            } else {
+                state.stopBrakeLatched = false;
+            }
+
+            if (state.stopBrakeLatched && speedMps > 0.02) {
                 double remainingDistance = Math.max(0.01, stoppingDistanceM);
                 double required = speedMps * speedMps / (2.0 * remainingDistance);
                 requested = -brakeNotch(required, maximumServiceDecelerationMps2);
+            } else if (targetSpeedMps <= 0.02 && speedMps <= 0.02) {
+                requested = 0;
+            } else if (speedError < -BRAKE_ENTER_ERROR_MPS
+                    || state.lastNotch < 0 && speedError < BRAKE_RELEASE_ERROR_MPS) {
+                double required = Math.max(0.12, Math.min(maximumServiceDecelerationMps2,
+                        Math.max(0.0, -speedError) * 0.65));
+                requested = -brakeNotch(required, maximumServiceDecelerationMps2);
+            } else if (speedError > TRACTION_ENTER_ERROR_MPS) {
+                int maximumNotch = delayed ? 7 : 5;
+                double normalized = Math.min(1.0, speedError / (delayed ? 2.4 : 2.0));
+                requested = Math.max(1, Math.min(maximumNotch,
+                        (int) Math.ceil(normalized * maximumNotch)));
+            } else if (speedError < TRACTION_EXIT_ERROR_MPS && state.lastNotch > 0
+                    && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
+                requested = state.lastNotch;
+            } else {
+                requested = 0;
             }
-        } else if (speedError < -BRAKE_ENTER_ERROR_MPS
-                || state.lastNotch < 0 && speedError < BRAKE_RELEASE_ERROR_MPS) {
-            double required = Math.max(0.12, Math.min(maximumServiceDecelerationMps2,
-                    Math.max(0.0, -speedError) * 0.65));
-            requested = -brakeNotch(required, maximumServiceDecelerationMps2);
-        } else if (speedError > TRACTION_ENTER_ERROR_MPS) {
-            int maximumNotch = delayed ? 7 : 5;
-            double normalized = Math.min(1.0, speedError / (delayed ? 2.4 : 2.0));
-            requested = Math.max(1, Math.min(maximumNotch,
-                    (int) Math.ceil(normalized * maximumNotch)));
-        } else if (speedError < TRACTION_EXIT_ERROR_MPS && state.lastNotch > 0
-                && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
-            requested = state.lastNotch;
-        } else {
-            requested = 0;
         }
 
         int selected = requested;
