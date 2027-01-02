@@ -6,6 +6,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AutomaticStopAlignmentTest {
     @Test
+    void resetsAtoStateThroughoutAutomaticStationDwell() {
+        assertTrue(AutomaticStopAlignment.shouldResetAtoState(false, false, false, true));
+        assertTrue(AutomaticStopAlignment.shouldResetAtoState(false, false, true, false));
+        assertTrue(AutomaticStopAlignment.shouldResetAtoState(false, true, false, false));
+    }
+
+    @Test
+    void doesNotResetManualControllerStateDuringDwell() {
+        assertFalse(AutomaticStopAlignment.shouldResetAtoState(true, false, false, true));
+    }
+
+    @Test
     void detectsFirstMovingTickFromStoppedPhysicalState() {
         assertTrue(AutomaticStopAlignment.isStartingFromStop(0.0, 0.03));
     }
