@@ -20,15 +20,15 @@ class AtoControllerTest {
     void overspeedUsesB7AndDoesNotReleaseUntilBelowTheLimit() {
         AtoController.State state = new AtoController.State();
 
-        int applied = AtoController.selectNotch(state, 20.0, 15.0, 100,
+        int applied = AtoController.selectNotch(state, 20.0, 15.0, 10_000.0,
                 1.0, 1.0, false, 1000);
         assertEquals(-7, applied);
 
-        int retained = AtoController.selectNotch(state, 15.05, 15.0, 100,
+        int retained = AtoController.selectNotch(state, 15.05, 15.0, 10_000.0,
                 1.0, 1.0, false, 200);
         assertEquals(-7, retained);
 
-        int released = AtoController.selectNotch(state, 14.8, 15.0, 100,
+        int released = AtoController.selectNotch(state, 14.8, 15.0, 10_000.0,
                 1.0, 1.0, false, 500);
         assertEquals(0, released);
     }
