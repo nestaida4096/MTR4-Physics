@@ -287,6 +287,13 @@ public final class VehiclePhysicsRuntime {
             double journeyEnd = totalDistance
                     - (repeatIndex > 0 ? 0 : (railLength - vehicleLength) / 2.0);
 
+            // A non-boundary value is likely supplied by a platform-stop addon.
+            // Do not replace it with the raw end of a PathData segment.
+            if (!AutomaticStopTargetReconciliation.isNativeStoppingTarget(
+                    computedStoppingPoint, futureStops, journeyEnd)) {
+                return computedStoppingPoint;
+            }
+
             return AutomaticStopTargetReconciliation.nextForwardStop(
                     false, progress, computedStoppingPoint, futureStops, journeyEnd);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -313,10 +320,26 @@ public final class VehiclePhysicsRuntime {
             if (!(pathObject instanceof List<?> path) || path.isEmpty()) return;
 
             List<Double> boundaries = new ArrayList<>(path.size());
+            List<Double> nativeStops = new ArrayList<>();
             for (Object pathData : path) {
                 double startDistance = ((Number) invoke(pathData, "getStartDistance")).doubleValue();
                 boundaries.add(startDistance);
+                long dwellTime = ((Number) invoke(pathData, "getDwellTime")).longValue();
+                if (dwellTime > 0) {
+                    nativeStops.add(((Number) invoke(pathData, "getEndDistance")).doubleValue());
+                }
             }
+
+            double totalDistance = ((Number) invoke(extra, "getTotalDistance")).doubleValue();
+            int repeatIndex = ((Number) invoke(extra, "getRepeatIndex2")).intValue();
+            double railLength = ((Number) invoke(extra, "getRailLength")).doubleValue();
+            double vehicleLength = ((Number) invoke(extra, "getTotalVehicleLength")).doubleValue();
+            double journeyEnd = totalDistance
+                    - (repeatIndex > 0 ? 0 : (railLength - vehicleLength) / 2.0);
+            // Third-party stop positions must be normalized by the addon that owns them.
+            if (!AutomaticStopTargetReconciliation.isNativeStoppingTarget(
+                    stoppingPoint, nativeStops, journeyEnd)) return;
+
             double normalized = StationStopBoundary.normalize(progress, stoppingPoint,
                     boundaries, StationStopBoundary.DEFAULT_TOLERANCE_METERS);
             if (Double.isFinite(normalized) && Math.abs(normalized - progress) > 1.0E-9) {
