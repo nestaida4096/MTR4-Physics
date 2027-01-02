@@ -208,8 +208,8 @@ GitHub ActionsのBuildワークフローも `main` へのpush時にユニット�
 
 - [車両力学・ATO・電力モデル](docs/VEHICLE_DYNAMICS_AND_POWER.md)
 - [物理音響モデル](docs/SOUND_PHYSICS_MODEL.md)
-- [音声素材の管理方針](docs/REFERENCE_AUDIO.md)
-- [音声素材クレジット](docs/SOUND_ASSET_CREDITS.md)
+
+音声素材は `src/main/resources/assets/mtr4physics/sounds/manual/` に配置し、`sounds.json` からMinecraftのサウンドイベントへ接続しています。
 
 ## ライセンス
 
