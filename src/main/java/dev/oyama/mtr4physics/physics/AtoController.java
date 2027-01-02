@@ -1,8 +1,9 @@
 package dev.oyama.mtr4physics.physics;
 
 /**
- * Discrete ATO controller that selects MTR power notches rather than switching
- * only between full power, neutral and one fixed service-brake notch.
+ * Discrete ATO controller for traction, line-speed regulation and station stops.
+ * Station stopping uses one fixed B5 service-brake application; ordinary speed
+ * regulation may still select intermediate brake notches.
  *
  * Positive values are P1..P7, zero is neutral, negative values are B1..B7.
  * Emergency braking (-8 in MTR 4.0.5) is deliberately never generated here.
@@ -14,7 +15,9 @@ public final class AtoController {
     private static final double BRAKE_RELEASE_ERROR_MPS = 0.12;
     private static final double SPEED_LIMIT_BRAKE_MARGIN_MPS = 0.10;
     private static final double SPEED_LIMIT_RELEASE_MARGIN_MPS = 0.15;
-    private static final double STOP_APPROACH_DECEL_FRACTION = 0.50;
+    private static final int STATION_STOP_BRAKE_NOTCH = -5;
+    private static final double B5_SERVICE_DECELERATION_FRACTION = 5.0 / 7.0;
+    private static final double STOP_APPROACH_DECEL_FRACTION = 0.90;
     private static final double MAX_FINITE_STOP_DISTANCE_M = 10_000_000.0;
     private static final long MIN_NOTCH_HOLD_MILLIS = 500;
     private static final long MIN_BRAKE_HOLD_MILLIS = 700;
@@ -113,9 +116,14 @@ public final class AtoController {
             double requiredStopDeceleration = stoppingDistanceM > 0.01
                     && stoppingDistanceM < MAX_FINITE_STOP_DISTANCE_M
                     ? speedMps * speedMps / (2.0 * stoppingDistanceM) : 0.0;
+            // One B5 service-brake application is sized against available service
+            // deceleration. Engage slightly before its ideal stopping distance to
+            // absorb tick scheduling and MTR/client-server state-sync latency.
+            double b5ServiceDeceleration = maximumServiceDecelerationMps2
+                    * B5_SERVICE_DECELERATION_FRACTION;
             boolean distanceRequiresStopBrake = speedMps > 0.02
-                    && maximumServiceDecelerationMps2 > 0.0
-                    && requiredStopDeceleration >= maximumServiceDecelerationMps2
+                    && b5ServiceDeceleration > 0.0
+                    && requiredStopDeceleration >= b5ServiceDeceleration
                             * STOP_APPROACH_DECEL_FRACTION;
 
             // Once MTR requests a stop, or the stopping-distance envelope requires
@@ -129,9 +137,7 @@ public final class AtoController {
             }
 
             if (state.stopBrakeLatched && speedMps > 0.02) {
-                double remainingDistance = Math.max(0.01, stoppingDistanceM);
-                double required = speedMps * speedMps / (2.0 * remainingDistance);
-                requested = -brakeNotch(required, maximumServiceDecelerationMps2);
+                requested = STATION_STOP_BRAKE_NOTCH;
             } else if (targetSpeedMps <= 0.02 && speedMps <= 0.02) {
                 requested = 0;
             } else if (speedError < -BRAKE_ENTER_ERROR_MPS
@@ -153,7 +159,12 @@ public final class AtoController {
         }
 
         int selected = requested;
-        if (state.lastNotch < 0) {
+        if (state.stopBrakeLatched && speedMps > 0.02) {
+            // Station stopping is a single B5 application. Do not staircase
+            // through several notches or inherit a previous brake transition.
+            selected = STATION_STOP_BRAKE_NOTCH;
+            state.brakeHoldMillis = 0;
+        } else if (state.lastNotch < 0) {
             state.brakeHoldMillis = Math.min(MIN_BRAKE_HOLD_MILLIS,
                     state.brakeHoldMillis + elapsedMillis);
             if (requested < 0) {
