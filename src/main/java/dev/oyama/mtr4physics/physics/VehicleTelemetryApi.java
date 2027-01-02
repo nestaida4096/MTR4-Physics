@@ -92,7 +92,12 @@ public final class VehicleTelemetryApi {
     }
 
     static void publish(Snapshot snapshot) {
-        if (storeIfNewer(snapshot, null)) notifyListeners(snapshot);
+        if (snapshot == null) return;
+        // Local samples are emitted serially by the authoritative simulation thread.
+        // Publication order is more reliable than wall-clock ordering.
+        LATEST.put(snapshot.vehicleId(), snapshot);
+        REMOTE_RECEIVED_AT.remove(snapshot.vehicleId());
+        notifyListeners(snapshot);
     }
 
     /**
@@ -137,22 +142,12 @@ public final class VehicleTelemetryApi {
     }
 
     static void receiveRemote(Snapshot snapshot, long receivedAtMillis) {
-        if (snapshot != null && receivedAtMillis >= 0
-                && storeIfNewer(snapshot, receivedAtMillis)) notifyListeners(snapshot);
-    }
-
-    private static boolean storeIfNewer(Snapshot snapshot, Long receivedAtMillis) {
-        java.util.concurrent.atomic.AtomicBoolean accepted = new java.util.concurrent.atomic.AtomicBoolean();
-        LATEST.compute(snapshot.vehicleId(), (id, current) -> {
-            if (current == null || snapshot.sampleTimeMillis() >= current.sampleTimeMillis()) {
-                if (receivedAtMillis == null) REMOTE_RECEIVED_AT.remove(snapshot.vehicleId());
-                else REMOTE_RECEIVED_AT.put(snapshot.vehicleId(), receivedAtMillis);
-                accepted.set(true);
-                return snapshot;
-            }
-            return current;
-        });
-        return accepted.get();
+        if (snapshot == null || receivedAtMillis < 0) return;
+        // Fabric's ordered connection delivers server snapshots in send order.
+        // Do not let a server wall-clock adjustment make newer packets look stale.
+        LATEST.put(snapshot.vehicleId(), snapshot);
+        REMOTE_RECEIVED_AT.put(snapshot.vehicleId(), receivedAtMillis);
+        notifyListeners(snapshot);
     }
 
     private static void notifyListeners(Snapshot snapshot) {
