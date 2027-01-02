@@ -519,20 +519,28 @@ public final class VehiclePhysicsRuntime {
             if (!Double.isFinite(speedMPerMs) || speedMPerMs <= 0) return;
 
             String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
-            RuntimeState runtimeState = stateFor(runtimeStateKey(false, vehicleId));
-            runtimeState.atoState.resetForStop();
-            runtimeState.brakeTransitionState.reset();
-            runtimeState.previousSpeedMps = 0;
-            runtimeState.lastObservedSpeedMps = 0;
-            runtimeState.stopSessionInitialized = false;
-            runtimeState.stoppedPathIndex = -1;
-            runtimeState.stationStop = false;
-            runtimeState.doorOpenRequested = false;
-            runtimeState.doorCloseRemainingMillis = 0;
+            resetAutomaticMovementState(stateFor(runtimeStateKey(false, vehicleId)));
+            // The client predicts movement with a separate RuntimeState keyed by
+            // the same MTR vehicle ID. Clear it too, so dispatch cannot inherit
+            // braking state from the vehicle previous run.
+            RuntimeState clientState = STATES.get(runtimeStateKey(true, vehicleId));
+            if (clientState != null) resetAutomaticMovementState(clientState);
         } catch (ReflectiveOperationException | RuntimeException exception) {
             MTR4Physics.LOGGER.error(
                     "Could not reset automatic physics state after MTR startup", exception);
         }
+    }
+
+    private static void resetAutomaticMovementState(RuntimeState runtimeState) {
+        runtimeState.atoState.resetForStop();
+        runtimeState.brakeTransitionState.reset();
+        runtimeState.previousSpeedMps = 0;
+        runtimeState.lastObservedSpeedMps = 0;
+        runtimeState.stopSessionInitialized = false;
+        runtimeState.stoppedPathIndex = -1;
+        runtimeState.stationStop = false;
+        runtimeState.doorOpenRequested = false;
+        runtimeState.doorCloseRemainingMillis = 0;
     }
 
     public static boolean isManual(Object vehicle) {
