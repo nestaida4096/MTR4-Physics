@@ -21,6 +21,11 @@ final class AutomaticStopAlignment {
      * the already-started MTR speed in a vehicle snapshot, so it cannot detect this
      * transition from its local speed-at-method-entry alone.
      */
+    static boolean shouldResetAtoState(boolean manual, boolean startedThisTick,
+            boolean arrivedThisTick, boolean remainedStoppedThisTick) {
+        return !manual && (startedThisTick || arrivedThisTick || remainedStoppedThisTick);
+    }
+
     static boolean isStartingFromStop(double previousPhysicalSpeedMps, double speedAfterMtrMps) {
         return Double.isFinite(previousPhysicalSpeedMps) && previousPhysicalSpeedMps <= 0.02
                 && Double.isFinite(speedAfterMtrMps) && speedAfterMtrMps > 0.02;
