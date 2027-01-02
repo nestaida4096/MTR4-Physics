@@ -453,7 +453,7 @@ public final class VehiclePhysicsRuntime {
             // Preserve the existing manual-operation path. The additional arrival
             // and dwell guards are automatic-only; manual traction/braking integration
             // remains unchanged.
-            boolean startedThisTick = AutomaticStopAlignment.isStartingFromStop(
+            boolean startedThisTick = !manual && AutomaticStopAlignment.isStartingFromStop(
                     runtimeState.previousSpeedMps, speedAfterMtr * 1000.0);
             boolean arrivedThisTick = !manual
                     && speedAtStartMPerMs > 0 && speedAfterMtr <= 0;
