@@ -42,10 +42,12 @@ public final class BrakeTransitionModel {
 
         if (state.previousRegenerationAvailable && !regenerationAvailable) {
             // Electrical braking disappears immediately; air pressure cannot.
-            // Count the first cut-out tick toward the pneumatic pressure build.
-            state.pneumaticBuildElapsedSeconds = Math.min(pneumaticBuildSeconds, dtSeconds);
+            // Start the pneumatic ramp at the pressure already being applied,
+            // never below it, then continue toward full pressure.
+            state.pneumaticBuildElapsedSeconds = Math.min(pneumaticBuildSeconds,
+                    Math.max(state.lastPneumaticFraction * pneumaticBuildSeconds, dtSeconds));
         } else if (!state.previousRegenerationAvailable && regenerationAvailable) {
-            state.pneumaticBuildElapsedSeconds = pneumaticBuildSeconds;
+            state.pneumaticBuildElapsedSeconds = pneumaticBuildSeconds * 0.15;
         } else if (!regenerationAvailable) {
             state.pneumaticBuildElapsedSeconds = Math.min(pneumaticBuildSeconds,
                     state.pneumaticBuildElapsedSeconds + dtSeconds);
@@ -56,8 +58,9 @@ public final class BrakeTransitionModel {
         double regenerative;
         if (regenerationAvailable) {
             // Regeneration carries most of the service-brake demand. The air brake
-            // remains lightly applied for blending and rises to full pressure if
-            // electrical braking becomes unavailable.
+            // remains lightly applied for blending and rises monotonically to full
+            // pressure if electrical braking becomes unavailable.
+            state.pneumaticBuildElapsedSeconds = pneumaticBuildSeconds * 0.15;
             pneumatic = 0.15;
             regenerative = 0.85;
         } else {
