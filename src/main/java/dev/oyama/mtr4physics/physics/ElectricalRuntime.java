@@ -73,23 +73,12 @@ public final class ElectricalRuntime {
             setUnavailable(vehicleId);
             return unavailable();
         }
-        // A newly configured train must be observable and electrically testable
-        // before an explicit compatibility profile has been entered in the GUI.
-        // Use the connected supply's own nominal characteristics as a conservative
-        // bootstrap profile; an explicit vehicle profile always takes precedence.
+        // A vehicle must have an explicit rated-voltage profile. Deriving its
+        // rating from the connected substation would make a 5 V supply or a
+        // 3000 V line appear valid for an unrelated 1500 V vehicle.
         if (compatibility == null) {
-            double nominal = substation.nominalVoltageV();
-            double minimum = Math.max(1.0, nominal * 0.50);
-            double maximum = Math.max(minimum, nominal * substation.maximumVoltageMultiplier());
-            double frequency = substation.supplyType() == ElectricalSystemModel.SupplyType.AC
-                    ? substation.acFrequencyHz() : 0.0;
-            compatibility = new ElectricalSystemModel.VehicleCompatibility(
-                    substation.supplyType(), minimum, maximum,
-                    frequency, frequency, minimum, minimum, maximum);
-            selectedCompatibilityId = "auto:" + substation.sectionId();
-            MTR4Physics.LOGGER.info(
-                    "Using automatic electrical compatibility: vehicle={} section={} type={} nominalVoltage={}V",
-                    vehicleId, sectionId, substation.supplyType(), nominal);
+            setUnavailable(vehicleId);
+            return unavailable();
         }
 
         String previousSection = VEHICLE_SECTIONS.put(vehicleId, sectionId);
@@ -137,32 +126,12 @@ public final class ElectricalRuntime {
             for (var demand : demands) {
                 String compatibilityId = COMPATIBILITY_IDS.get(demand.vehicleId());
                 var compatibility = compatibilities.get(compatibilityId);
-                if (compatibility == null && compatibilityId != null && compatibilityId.startsWith("auto:")) {
-                    var connectedSupply = VEHICLE_SUPPLIES.get(demand.vehicleId());
-                    if (connectedSupply != null) {
-                        double nominal = connectedSupply.nominalVoltageV();
-                        double minimum = Math.max(1.0, nominal * 0.50);
-                        double maximum = Math.max(minimum, nominal * connectedSupply.maximumVoltageMultiplier());
-                        double frequency = connectedSupply.supplyType() == ElectricalSystemModel.SupplyType.AC
-                                ? connectedSupply.acFrequencyHz() : 0.0;
-                        compatibility = new ElectricalSystemModel.VehicleCompatibility(
-                                connectedSupply.supplyType(), minimum, maximum,
-                                frequency, frequency, minimum, minimum, maximum);
-                    }
-                }
                 if (compatibility == null) {
                     STATES.put(demand.vehicleId(), unavailable());
                     continue;
                 }
-                // Cut-out is referenced to the connected supply's rated voltage,
-                // not the midpoint of a user-entered operating range.
-                double regenerationCutoutVoltage = VEHICLE_SUPPLIES
-                        .getOrDefault(demand.vehicleId(), substation).nominalVoltageV() * 1.20;
-                compatibility = new ElectricalSystemModel.VehicleCompatibility(
-                        compatibility.supplyType(), compatibility.minimumVoltageV(),
-                        compatibility.maximumVoltageV(), compatibility.minimumAcFrequencyHz(),
-                        compatibility.maximumAcFrequencyHz(), compatibility.sivMinimumVoltageV(),
-                        compatibility.tractionMinimumVoltageV(), regenerationCutoutVoltage);
+                // Keep the vehicle's own regeneration cut-out threshold. The
+                // connected substation voltage must never redefine the vehicle rating.
                 var vehicleSupply = VEHICLE_SUPPLIES.getOrDefault(demand.vehicleId(), substation);
                 double attenuation = vehicleSupply.nominalVoltageV() / Math.max(1.0, substation.nominalVoltageV());
                 var vehicleSection = new ElectricalSystemModel.SectionState(section.sectionId(),
