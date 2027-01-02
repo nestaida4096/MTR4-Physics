@@ -525,7 +525,6 @@ public final class VehiclePhysicsRuntime {
                         nearby != null && nearby.internalSourceEnabled(),
                         nearby == null ? "NONE" : nearby.supplyType(),
                         nearby == null ? 0.0 : nearby.nominalVoltageV(), railProgress);
-                String compatibilityId = Long.toString(sidingId);
                 double tractionScaleForDemand = tractionScale;
                 double tractionSpeedMps = Math.max(0, speedAtStartMPerMs * 1000.0);
                 double tractionKw = powerLevel > 0 ? configured.stream()
@@ -533,8 +532,9 @@ public final class VehiclePhysicsRuntime {
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * MotorControlModel.tractionFactor(car, tractionScaleForDemand,
                                         tractionSpeedMps)).sum() : 0;
+                ElectricalSystemModel.Substation supply = null;
                 if (sectionId != null) {
-                    ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
+                    supply = attenuatedSupply(nearby, vehicle, railProgress);
                     if (supply == null) {
                         ElectricalRuntime.setUnavailable(runtimeVehicleId);
                         electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
@@ -572,6 +572,15 @@ public final class VehiclePhysicsRuntime {
                     tractionScale = tractionPermitted
                             ? tractionScale * electricalState.tractionPowerFactor() : 0;
                     if (!tractionPermitted) {
+                        // Do not leave a large, physically impossible traction load
+                        // on a low-voltage or over-voltage-incompatible section.
+                        if (supply != null) {
+                            ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
+                                    Long.toString(sidingId), 0, 0, supply,
+                                    Math.max(0, speedAtStartMPerMs * 1000.0));
+                            ElectricalRuntime.solvePending();
+                            electricalState = ElectricalRuntime.state(runtimeVehicleId);
+                        }
                         MTR4Physics.LOGGER.debug(
                                 "Traction inhibited: vehicle={} notch={} voltage={}V available={} tractionAvailable={}",
                                 runtimeVehicleId, powerLevel, solved.voltageV(), solved.available(),
@@ -581,7 +590,6 @@ public final class VehiclePhysicsRuntime {
                 if (powerLevel < 0 && !electricalState.regenerativeBrakingAvailable()) {
                     // Remove regenerative demand from the shared section immediately
                     // after cut-out so measured motor current also becomes zero.
-                    ElectricalSystemModel.Substation supply = attenuatedSupply(nearby, vehicle, railProgress);
                     if (supply != null) {
                         ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
                                 Long.toString(sidingId), tractionKw, 0, supply,
