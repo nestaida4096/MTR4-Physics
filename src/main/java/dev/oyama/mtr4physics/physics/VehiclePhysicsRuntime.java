@@ -34,6 +34,16 @@ public final class VehiclePhysicsRuntime {
      * Re-evaluate the supply before MTR's own startup path is allowed to set speed.
      * This path uses persisted settings and rail position only; it never loads chunks.
      */
+    /**
+     * Startup can run before ATO replaces the preceding station's brake notch.
+     * Neutral and service-brake notches therefore probe supply at a P5-equivalent
+     * traction demand; an active emergency brake remains a startup interlock.
+     */
+    static double startupTractionProbeScale(int powerLevel) {
+        if (powerLevel <= -8) return 0.0;
+        return powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 1.0;
+    }
+
     public static boolean hasTractionSupply(Object vehicle) {
         try {
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
@@ -87,7 +97,8 @@ public final class VehiclePhysicsRuntime {
                 publishUnavailableTelemetry(vehicleId);
                 return false;
             }
-            double notchScale = Math.min(1.4, powerLevel / 5.0);
+            double notchScale = startupTractionProbeScale(powerLevel);
+            if (notchScale <= 0.0) return false;
             double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
                     .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * notchScale).sum();
             ElectricalRuntime.updateWithCompatibility(vehicleId, supply.sectionId(), vehicleCompatibility,
@@ -467,11 +478,11 @@ public final class VehiclePhysicsRuntime {
                     && speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
             boolean preserveMtrMovementState = startedThisTick
                     || arrivedThisTick || remainedStoppedThisTick;
-            if (!manual && (arrivedThisTick || startedThisTick
-                    || clientside && remainedStoppedThisTick)) {
-                // The server resets once at the movement/dwell boundary. The client
-                // has no native startUp callback, so reset its prediction state while
-                // it remains stopped; the first moving prediction then starts cleanly.
+            if (AutomaticStopAlignment.shouldResetAtoState(
+                    manual, startedThisTick, arrivedThisTick, remainedStoppedThisTick)) {
+                // Keep both logical sides reset for the entire station dwell. MTR may
+                // enter simulateStopped without exposing a separate moving-tick
+                // arrival transition to this adapter.
                 runtimeState.atoState.resetForStop();
             }
             double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
@@ -857,10 +868,6 @@ public final class VehiclePhysicsRuntime {
                         compressorPosition[0], compressorPosition[1], compressorPosition[2],
                         jointPositions, bogiePositions);
             }
-            // Persist the result of this tick. Without this assignment,
-            // previousSpeedMps remains zero and every moving tick after door close
-            // is mistaken for the first departure tick, repeatedly resetting ATO.
-            runtimeState.previousSpeedMps = Math.max(0.0, appliedMps);
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
                 MTR4Physics.LOGGER.error("MTR vehicle physics adapter could not read or update the pinned Vehicle runtime; physics is disabled for this runtime class", exception);
