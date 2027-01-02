@@ -28,6 +28,27 @@ class MtrProgressIntegrationTest {
     }
 
     @Test
+    void trapezoidalProgressUsesAverageStartAndEndSpeed() {
+        assertEquals(1.5,
+                MtrProgressIntegration.nextProgressTrapezoidal(0, 1.0, 2.0, 1000,
+                        Double.POSITIVE_INFINITY), 1.0e-9);
+    }
+
+    @Test
+    void trapezoidalProgressClampsExactlyAtStationTarget() {
+        assertEquals(10.0,
+                MtrProgressIntegration.nextProgressTrapezoidal(9.0, 2.0, 2.0, 1000, 10.0),
+                1.0e-9);
+    }
+
+    @Test
+    void trapezoidalProgressDoesNotMoveBackwardsForStaleStopPoint() {
+        assertEquals(9.0,
+                MtrProgressIntegration.nextProgressTrapezoidal(9.0, 2.0, 2.0, 1000, 8.0),
+                1.0e-9);
+    }
+
+    @Test
     void invalidInputIsRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> MtrProgressIntegration.limitSpeedToStopPoint(1.0, 1.0, 0));
