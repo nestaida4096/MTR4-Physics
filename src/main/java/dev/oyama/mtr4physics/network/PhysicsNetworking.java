@@ -178,13 +178,6 @@ public final class PhysicsNetworking {
             double currentLimit = buf.readDouble();
             double absorption = buf.readDouble();
             double maxMultiplier = buf.readDouble();
-            double minVoltage = buf.readDouble();
-            double maxVoltage = buf.readDouble();
-            double minFrequency = buf.readDouble();
-            double maxFrequency = buf.readDouble();
-            double sivMinimum = buf.readDouble();
-            double tractionMinimum = buf.readDouble();
-            double regenCutout = buf.readDouble();
             server.execute(() -> {
                 if (!server.getPlayerManager().isOperator(player.getGameProfile())) return;
                 try {
@@ -193,14 +186,12 @@ public final class PhysicsNetworking {
                     ElectricalSystemModel.Substation substation = new ElectricalSystemModel.Substation(
                             sectionId, type, voltage, ac ? frequency : 0, resistance,
                             currentLimit, absorption, maxMultiplier);
-                    ElectricalSystemModel.VehicleCompatibility compatibility =
-                            new ElectricalSystemModel.VehicleCompatibility(type, minVoltage, maxVoltage,
-                                    ac ? minFrequency : 0, ac ? maxFrequency : 0,
-                                    sivMinimum, tractionMinimum, regenCutout);
                     WorldPhysicsSettingsManager.putSubstation(substation);
                     WorldPhysicsSettingsManager.bindRailSection("siding:" + sidingId, sectionId);
-                    WorldPhysicsSettingsManager.setVehicleCompatibility(Long.toString(sidingId), compatibility);
-                    MTR4Physics.LOGGER.info("Saved electrical settings for siding {} in section {}",
+                    // The supply voltage is not the vehicle's rated voltage. A
+                    // separate vehicle compatibility profile is required so
+                    // lowering/raising a substation cannot redefine the train.
+                    MTR4Physics.LOGGER.info("Saved electrical supply for siding {} in section {}",
                             sidingId, sectionId);
                 } catch (IOException | RuntimeException exception) {
                     MTR4Physics.LOGGER.error("Could not save electrical settings for siding " + sidingId, exception);
