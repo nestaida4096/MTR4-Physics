@@ -16,6 +16,54 @@ class AtoControllerTest {
                 1.0, 1.0, true, 1000);
         assertTrue(notch >= 1 && notch <= 7);
     }
+    @Test
+    void overspeedUsesB7AndDoesNotReleaseUntilBelowTheLimit() {
+        AtoController.State state = new AtoController.State();
+
+        int applied = AtoController.selectNotch(state, 20.0, 15.0, 100,
+                1.0, 1.0, false, 1000);
+        assertEquals(-7, applied);
+
+        int retained = AtoController.selectNotch(state, 15.05, 15.0, 100,
+                1.0, 1.0, false, 200);
+        assertEquals(-7, retained);
+
+        int released = AtoController.selectNotch(state, 14.8, 15.0, 100,
+                1.0, 1.0, false, 500);
+        assertEquals(0, released);
+    }
+
+    @Test
+    void stopBrakeRemainsEngagedWhenMtrTargetBrieflyReturnsToPositiveSpeed() {
+        AtoController.State state = new AtoController.State();
+
+        int first = AtoController.selectNotch(state, 15.0, -1.0, 100,
+                1.0, 1.0, false, 100);
+        assertTrue(first < 0);
+
+        // MTR can briefly refresh the positive speed target while the previous
+        // station stop envelope is still active. The stop-brake latch prevents
+        // a B7 -> N -> B7 cycle during that update.
+        int refreshed = AtoController.selectNotch(state, 14.5, 20.0, 80,
+                1.0, 1.0, false, 100);
+        int approach = AtoController.selectNotch(state, 12.0, 20.0, 60,
+                1.0, 1.0, false, 100);
+
+        assertTrue(refreshed < 0);
+        assertTrue(approach < 0);
+    }
+
+    @Test
+    void stopBrakeReleasesOnlyWhenVehicleIsEffectivelyStopped() {
+        AtoController.State state = new AtoController.State();
+        assertTrue(AtoController.selectNotch(state, 8.0, -1.0, 30,
+                1.0, 1.0, false, 100) < 0);
+
+        int stopped = AtoController.selectNotch(state, 0.01, -1.0, 0.0,
+                1.0, 1.0, false, 100);
+        assertEquals(0, stopped);
+    }
+
     @Test void normalOperationNeverUsesP6OrP7() {
         AtoController.State state = new AtoController.State();
         int notch = AtoController.selectNotch(state, 1.0, 10.0, 100,
