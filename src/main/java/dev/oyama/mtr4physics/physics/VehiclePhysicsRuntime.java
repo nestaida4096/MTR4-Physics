@@ -284,26 +284,63 @@ public final class VehiclePhysicsRuntime {
             double speedMps = Math.abs(((Number) read(vehicle, "speed")).doubleValue()) * 1000.0;
             if (!Double.isFinite(progress) || speedMps > 0.05) return 0;
 
-            Object currentPath = path.get(currentIndex);
-            double currentStart = ((Number) invoke(currentPath, "getStartDistance")).doubleValue();
-            boolean atNode = Math.abs(progress - currentStart)
+            // Resolve the path boundary from the actual stopped coordinate instead
+            // of trusting simulateStopped's currentIndex. MTR may report the
+            // preceding segment for an exact boundary (or retain an index selected
+            // before the physics position was normalized).
+            int stopPathIndex = currentIndex;
+            double nearestBoundaryDistance = AutomaticStationControl.STOP_POSITION_EPSILON_METERS;
+            for (int i = 0; i < path.size(); i++) {
+                double boundary = ((Number) invoke(path.get(i), "getStartDistance")).doubleValue();
+                double distance = Math.abs(progress - boundary);
+                if (distance <= nearestBoundaryDistance) {
+                    nearestBoundaryDistance = distance;
+                    stopPathIndex = i;
+                }
+            }
+            // A station is represented by the dwell time on the segment ending
+            // at the platform boundary. Use that boundary as a second, direct
+            // lookup so a stale/off-by-one currentIndex cannot suppress doors.
+            Object previousPath = stopPathIndex > 0 ? path.get(stopPathIndex - 1) : null;
+            boolean atNode = Math.abs(progress
+                    - ((Number) invoke(path.get(stopPathIndex), "getStartDistance")).doubleValue())
                     <= AutomaticStationControl.STOP_POSITION_EPSILON_METERS;
-            Object previousPath = atNode && currentIndex > 0 ? path.get(currentIndex - 1) : null;
-            boolean stationStop = previousPath != null
-                    && ((Number) invoke(previousPath, "getDwellTime")).longValue() > 0;
-            long totalDwellMillis = stationStop
-                    ? ((Number) invoke(previousPath, "getDwellTime")).longValue() : 0;
+            boolean stationStop = false;
+            long totalDwellMillis = 0;
+            for (int i = 0; i < path.size(); i++) {
+                Object candidate = path.get(i);
+                long dwell = ((Number) invoke(candidate, "getDwellTime")).longValue();
+                double endDistance = ((Number) invoke(candidate, "getEndDistance")).doubleValue();
+                if (dwell > 0 && Math.abs(progress - endDistance)
+                        <= AutomaticStationControl.STOP_POSITION_EPSILON_METERS) {
+                    previousPath = candidate;
+                    stationStop = true;
+                    totalDwellMillis = dwell;
+                    stopPathIndex = Math.min(i + 1, path.size() - 1);
+                    atNode = true;
+                    break;
+                }
+            }
+            if (!stationStop && previousPath != null) {
+                long dwell = ((Number) invoke(previousPath, "getDwellTime")).longValue();
+                double endDistance = ((Number) invoke(previousPath, "getEndDistance")).doubleValue();
+                if (dwell > 0 && Math.abs(progress - endDistance)
+                        <= AutomaticStationControl.STOP_POSITION_EPSILON_METERS) {
+                    stationStop = true;
+                    totalDwellMillis = dwell;
+                }
+            }
             long elapsedDwellMillis = ((Number) read(vehicle, "elapsedDwellTime")).longValue();
 
             RuntimeState runtimeState = stateFor(runtimeStateKey(
                     false, Long.toString(((Number) read(vehicle, "id")).longValue())));
             boolean newStopSession = !runtimeState.stopSessionInitialized
-                    || runtimeState.stoppedPathIndex != currentIndex
+                    || runtimeState.stoppedPathIndex != stopPathIndex
                     || Math.abs(runtimeState.stoppedProgressM - progress)
                             > AutomaticStationControl.STOP_POSITION_EPSILON_METERS;
             if (newStopSession) {
                 runtimeState.stopSessionInitialized = true;
-                runtimeState.stoppedPathIndex = currentIndex;
+                runtimeState.stoppedPathIndex = stopPathIndex;
                 runtimeState.stoppedProgressM = progress;
                 runtimeState.stationStop = stationStop;
                 runtimeState.doorOpenRequested = false;
@@ -369,11 +406,11 @@ public final class VehiclePhysicsRuntime {
             int nextIndex = currentIndex;
             double departureProgress = progress;
             boolean reverseAtDeparture = false;
-            if (atNode && currentIndex < path.size()) {
+            if (atNode && stopPathIndex < path.size()) {
                 nextIndex = ((Number) invoke(extra, "getRepeatIndex2")).intValue() > 0
-                        && currentIndex >= ((Number) invoke(extra, "getRepeatIndex2")).intValue()
+                        && stopPathIndex >= ((Number) invoke(extra, "getRepeatIndex2")).intValue()
                         ? ((Number) invoke(extra, "getRepeatIndex1")).intValue()
-                        : currentIndex;
+                        : stopPathIndex;
                 if (nextIndex < 0 || nextIndex >= path.size()) return 0;
                 Object nextPath = path.get(nextIndex);
                 reverseAtDeparture = previousPath != null
