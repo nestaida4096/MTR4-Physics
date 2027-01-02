@@ -703,7 +703,7 @@ public final class VehiclePhysicsRuntime {
             if (!clientside) {
                 candidateMps = AutomaticStopAlignment.retainApproachSpeed(
                         manual, preserveMtrMovementState, targetSpeedMps, candidateMps,
-                        Math.max(0, speedAfterMtr * 1000.0), stoppingDistanceM,
+                        Math.max(0, speedAfterMtr * 1000.0), speedMps, stoppingDistanceM,
                         StationStopBoundary.DEFAULT_TOLERANCE_METERS);
             }
             // If our physical braking reaches zero before MTR's native stopping
