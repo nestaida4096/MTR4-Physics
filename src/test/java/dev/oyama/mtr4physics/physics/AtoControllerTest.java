@@ -55,6 +55,22 @@ class AtoControllerTest {
     }
 
     @Test
+    void usesMoreConservativeMtrAndPhysicalBrakeDeceleration() {
+        assertEquals(0.4, AtoController.conservativeServiceDeceleration(0.9, 0.4), 1.0e-9);
+        assertEquals(0.4, AtoController.conservativeServiceDeceleration(0.0, 0.4), 1.0e-9);
+        assertEquals(0.9, AtoController.conservativeServiceDeceleration(0.9, 0.0), 1.0e-9);
+        assertEquals(0.0, AtoController.conservativeServiceDeceleration(0.0, 0.0), 1.0e-9);
+    }
+
+    @Test
+    void usesStrongestBrakeCommandWhenNoDecelerationMetadataIsAvailable() {
+        AtoController.State state = new AtoController.State();
+        int braking = AtoController.selectNotch(state, 10.0, -1.0, 20.0,
+                1.0, 0.0, false, 100);
+        assertEquals(-7, braking);
+    }
+
+    @Test
     void startsStationBrakingFromRemainingDistanceBeforeMtrStopSentinel() {
         AtoController.State state = new AtoController.State();
 
