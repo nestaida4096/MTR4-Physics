@@ -44,6 +44,11 @@ public final class VehiclePhysicsRuntime {
         return powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 1.0;
     }
 
+    /** Neutral/service-brake state is not a traction demand and must not block door-close startup. */
+    static boolean startupCanProceedWithoutTraction(int powerLevel) {
+        return powerLevel <= 0 && powerLevel > -8;
+    }
+
     public static boolean hasTractionSupply(Object vehicle) {
         try {
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
@@ -61,11 +66,11 @@ public final class VehiclePhysicsRuntime {
             }
             Object extra = read(vehicle, "vehicleExtraData");
             int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
-            boolean manual = Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"));
-            // Manual neutral/coasting does not need a startup interlock. Automatic
-            // operation must prove that a valid supply exists even while its current
-            // notch is neutral, otherwise MTR can initiate an unpowered ATO departure.
-            if (powerLevel <= 0 && manual) return true;
+            // MTR invokes startup after door closure, while the preceding station's
+            // service-brake notch can still be present. Do not cancel that lifecycle
+            // transition based on a synthetic P5 probe; actual traction is gated in
+            // applyInternal as soon as ATO/manual operation requests positive power.
+            if (startupCanProceedWithoutTraction(powerLevel)) return true;
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
             String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
