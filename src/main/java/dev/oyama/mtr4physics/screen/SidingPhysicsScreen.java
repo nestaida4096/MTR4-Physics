@@ -128,7 +128,8 @@ public final class SidingPhysicsScreen extends MTRScreenBase {
         addChild(new ClickableWidget(button(left, top + 244, fieldWidth, 20,
                 "mtr4physics.gui.vehicle_compatibility", ignored ->
                 MinecraftClient.getInstance().openScreen(new Screen(
-                        new VehicleCompatibilityScreen(previousScreen))))));
+                        new VehicleCompatibilityScreen(previousScreen,
+                                siding.getVehicleCars().get(carIndex).getVehicleId()))))));
 
         addChild(new ClickableWidget(button(12, height - 34, 72, 20, "mtr4physics.gui.cancel", ignored -> onClose2())));
         addChild(new ClickableWidget(button(width / 2 - 50, height - 34, 100, 20, "mtr4physics.gui.save", ignored -> saveAndClose())));
