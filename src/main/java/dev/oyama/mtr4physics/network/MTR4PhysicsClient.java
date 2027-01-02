@@ -23,7 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MTR4PhysicsClient implements ClientModInitializer {
     private static int electricalReceiveDiagnostics;
     private static final Map<Long, List<CarPhysicsConfig>> SIDING_CACHE = new ConcurrentHashMap<>();
-    private static final Map<Long, Boolean> SIV_AVAILABLE = new ConcurrentHashMap<>();
     private static volatile List<dev.oyama.mtr4physics.physics.ExternalEnergyAdapterApi.AdapterStatus> ADAPTER_STATUSES = List.of();
     private static volatile Map<String, String> RAIL_BINDINGS = Map.of();
     private static volatile Map<String, ElectricalSystemModel.VehicleCompatibility> VEHICLE_PROFILES = Map.of();
@@ -34,7 +33,6 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         VehicleTelemetryHud.initialize();
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SIDING_CACHE.clear();
-            SIV_AVAILABLE.clear();
             ADAPTER_STATUSES = List.of();
             RAIL_BINDINGS = Map.of();
             dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
@@ -163,8 +161,6 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                             "Electrical telemetry packet received: snapshots={}", snapshots.size());
                 }
                 for (var snapshot : snapshots) {
-                    long id = Long.parseLong(snapshot.vehicleId());
-                    SIV_AVAILABLE.put(id, snapshot.sivAvailable());
                     dev.oyama.mtr4physics.physics.VehicleTelemetryApi.receiveRemote(snapshot);
                 }
             });
@@ -199,9 +195,12 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         }
     }
 
-    /** Unknown electrical state preserves native MTR lighting until a server snapshot arrives. */
+    /** Unknown or stale electrical state preserves native MTR lighting until a fresh snapshot arrives. */
     public static boolean isSivAvailable(long vehicleId) {
-        return SIV_AVAILABLE.getOrDefault(vehicleId, true);
+        return dev.oyama.mtr4physics.physics.VehicleTelemetryApi
+                .getLatest(Long.toString(vehicleId))
+                .map(dev.oyama.mtr4physics.physics.VehicleTelemetryApi.Snapshot::sivAvailable)
+                .orElse(true);
     }
 
     public static List<CarPhysicsConfig> getCars(long sidingId) {
