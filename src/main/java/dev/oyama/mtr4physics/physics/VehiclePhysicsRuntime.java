@@ -52,8 +52,10 @@ public final class VehiclePhysicsRuntime {
                 VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
                 // Client startup is prediction only. Missing or delayed telemetry must
                 // never cancel the local MTR startup; the server performs the hard gate.
-                if (snapshot == null
-                        || System.currentTimeMillis() - snapshot.sampleTimeMillis() > 1500) return true;
+                // getLatest() already applies the client-local packet-receipt timeout.
+                // The sample timestamp belongs to the server clock and must not be
+                // compared with this client's wall clock.
+                if (snapshot == null) return true;
                 return snapshot.tractionAvailable()
                         && snapshot.electricalDataAvailable() && snapshot.contactLineVoltageV() > 1.0;
             }
@@ -428,6 +430,16 @@ public final class VehiclePhysicsRuntime {
             // not by the short-lived Java wrapper instance.
             String runtimeVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             RuntimeState runtimeState = stateFor(runtimeStateKey(clientside, runtimeVehicleId));
+            // Keep departure detection independent from later physics/telemetry work.
+            // If a downstream stage fails, the next tick must not repeatedly look like
+            // the first moving tick and bypass the normal acceleration calculation.
+            double previousObservedSpeedMps = runtimeState.lastObservedSpeedMps;
+            double observedSpeedMps = speedAfterMtr * 1000.0;
+            if (Double.isFinite(observedSpeedMps) && observedSpeedMps >= 0) {
+                runtimeState.lastObservedSpeedMps = observedSpeedMps;
+            } else {
+                observedSpeedMps = previousObservedSpeedMps;
+            }
 
             List<CarPhysicsConfig> configured = clientside
                     ? ClientPhysicsSettingsCache.get(sidingId)
@@ -470,7 +482,7 @@ public final class VehiclePhysicsRuntime {
             // remains unchanged.
             boolean startedThisTick = !manual
                     ? AutomaticStopAlignment.isStartingFromStop(
-                            runtimeState.previousSpeedMps, speedAfterMtr * 1000.0)
+                            previousObservedSpeedMps, observedSpeedMps)
                     : !clientside && speedAtStartMPerMs <= 0 && speedAfterMtr > 0;
             boolean arrivedThisTick = !manual
                     && speedAtStartMPerMs > 0 && speedAfterMtr <= 0;
@@ -532,8 +544,10 @@ public final class VehiclePhysicsRuntime {
             ElectricalSystemModel.VehicleState electricalState = null;
             if (clientside) {
                 VehicleTelemetryApi.Snapshot authoritative = VehicleTelemetryApi.getLatest(runtimeVehicleId).orElse(null);
-                boolean fresh = authoritative != null
-                        && System.currentTimeMillis() - authoritative.sampleTimeMillis() <= 500;
+                // getLatest() is empty once the last packet receipt is stale.
+                // Do not compare a server-originated sample timestamp against the
+                // client wall clock: the clocks are not guaranteed to be synchronized.
+                boolean fresh = authoritative != null;
                 boolean supplied = fresh && authoritative.tractionAvailable()
                         && authoritative.electricalDataAvailable()
                         && authoritative.contactLineVoltageV() > 1.0;
@@ -585,7 +599,9 @@ public final class VehiclePhysicsRuntime {
                         ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
                                 tractionKw, regenerativeKw, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
-                        ElectricalRuntime.solvePending();
+                        // Section demands are solved once at END_SERVER_TICK. Solving
+                        // the entire shared section here for every vehicle made the
+                        // tick cost grow quadratically with the number of trains.
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
                     }
                     electricalDiagnostic(runtimeVehicleId,
@@ -617,7 +633,6 @@ public final class VehiclePhysicsRuntime {
                             ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
                                     0, 0, supply,
                                     Math.max(0, speedAtStartMPerMs * 1000.0));
-                            ElectricalRuntime.solvePending();
                             electricalState = ElectricalRuntime.state(runtimeVehicleId);
                         }
                         MTR4Physics.LOGGER.debug(
@@ -633,7 +648,6 @@ public final class VehiclePhysicsRuntime {
                         ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
                                 0, 0, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
-                        ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
                     }
                     regenerativeKw = 0;
@@ -1382,6 +1396,7 @@ public final class VehiclePhysicsRuntime {
         private final AtoController.State atoState = new AtoController.State();
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
+        private double lastObservedSpeedMps;
         private double previousBrakePressureKpa;
         private double previousMainReservoirPressureKpa = 850.0;
         private double audioBrakePressurePa;
