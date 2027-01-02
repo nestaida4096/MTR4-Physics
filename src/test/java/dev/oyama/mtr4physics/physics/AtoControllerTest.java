@@ -74,13 +74,25 @@ class AtoControllerTest {
     void startsStationBrakingFromRemainingDistanceBeforeMtrStopSentinel() {
         AtoController.State state = new AtoController.State();
 
-        int braking = AtoController.selectNotch(state, 20.0, 30.0, 300.0,
+        int braking = AtoController.selectNotch(state, 20.0, 30.0, 280.0,
                 1.0, 1.0, false, 100);
         assertEquals(-5, braking);
 
         int continued = AtoController.selectNotch(state, 19.0, 30.0, 270.0,
                 1.0, 1.0, false, 100);
         assertEquals(-5, continued);
+    }
+
+    @Test
+    void b5EnvelopeAccountsForOneDiscreteControlCycle() {
+        AtoController.State state = new AtoController.State();
+        int beforeEnvelope = AtoController.selectNotchWithB5Deceleration(
+                state, 20.0, 30.0, 285.0, 1.0, 1.0, 5.0 / 7.0, false, 100);
+        assertTrue(beforeEnvelope > 0);
+
+        int atEnvelope = AtoController.selectNotchWithB5Deceleration(
+                state, 20.0, 30.0, 280.0, 1.0, 1.0, 5.0 / 7.0, false, 100);
+        assertEquals(-5, atEnvelope);
     }
 
     @Test
@@ -129,7 +141,7 @@ class AtoControllerTest {
                 1.0, 1.0, false, 100);
         assertTrue(beforeEnvelope > 0);
 
-        int atEnvelope = AtoController.selectNotch(state, 20.0, 30.0, 300.0,
+        int atEnvelope = AtoController.selectNotch(state, 20.0, 30.0, 280.0,
                 1.0, 1.0, false, 100);
         assertEquals(-5, atEnvelope);
     }
