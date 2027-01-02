@@ -15,6 +15,13 @@ public final class BrakeTransitionModel {
         private boolean previousRegenerationAvailable;
         private double pneumaticBuildElapsedSeconds;
         private double lastPneumaticFraction = 1.0;
+
+        void reset() {
+            initialized = false;
+            previousRegenerationAvailable = false;
+            pneumaticBuildElapsedSeconds = 0;
+            lastPneumaticFraction = 1.0;
+        }
     }
 
     private BrakeTransitionModel() {}
