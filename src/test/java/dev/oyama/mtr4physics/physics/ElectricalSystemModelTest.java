@@ -113,6 +113,50 @@ class ElectricalSystemModelTest {
         assertFalse(state.regenerativeBrakingAvailable());
     }
 
+    @Test
+    void combinedConsistCompatibilityUsesIntersectionAndStrictestThresholds() {
+        var lead = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1000, 1800,
+                0, 0, 850, 900, 1750);
+        var poweredIntermediate = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1100, 1700,
+                0, 0, 900, 950, 1650);
+
+        var combined = ElectricalSystemModel.combineVehicleCompatibility(
+                List.of(lead, poweredIntermediate)).orElseThrow();
+
+        assertEquals(1100, combined.minimumVoltageV(), 1.0e-9);
+        assertEquals(1700, combined.maximumVoltageV(), 1.0e-9);
+        assertEquals(900, combined.sivMinimumVoltageV(), 1.0e-9);
+        assertEquals(950, combined.tractionMinimumVoltageV(), 1.0e-9);
+        assertEquals(1650, combined.regenerationCutoutVoltageV(), 1.0e-9);
+    }
+
+    @Test
+    void combinedConsistCompatibilityRejectsMixedSupplyTypes() {
+        var dc = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 900, 1800,
+                0, 0, 800, 850, 1750);
+        var ac = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.AC, 20000, 27000,
+                49, 51, 18000, 19000, 26000);
+
+        assertTrue(ElectricalSystemModel.combineVehicleCompatibility(List.of(dc, ac)).isEmpty());
+    }
+
+    @Test
+    void combinedConsistCompatibilityRejectsNonOverlappingVoltageRanges() {
+        var lowVoltage = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 600, 900,
+                0, 0, 500, 550, 850);
+        var highVoltage = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1100, 1800,
+                0, 0, 900, 950, 1750);
+
+        assertTrue(ElectricalSystemModel.combineVehicleCompatibility(
+                List.of(lowVoltage, highVoltage)).isEmpty());
+    }
+
     @Test void acFrequencyMustMatchVehicle() {
         var substation = new ElectricalSystemModel.Substation("ac",
                 ElectricalSystemModel.SupplyType.AC, 25000, 50,
