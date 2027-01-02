@@ -6,6 +6,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AutomaticStopAlignmentTest {
     @Test
+    void detectsFirstMovingTickFromStoppedPhysicalState() {
+        assertTrue(AutomaticStopAlignment.isStartingFromStop(0.0, 0.03));
+    }
+
+    @Test
+    void doesNotTreatContinuingMotionAsDeparture() {
+        assertFalse(AutomaticStopAlignment.isStartingFromStop(0.03, 0.05));
+    }
+
+    @Test
+    void doesNotTreatStoppedStateAsDeparture() {
+        assertFalse(AutomaticStopAlignment.isStartingFromStop(0.0, 0.0));
+    }
+
+    @Test
     void preservesPostMtrPositionWhenAutomaticPhysicsStopsEarly() {
         assertTrue(AutomaticStopAlignment.shouldPreservePostMtrPosition(
                 false, false, -1, 0));
