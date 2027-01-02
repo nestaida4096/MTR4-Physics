@@ -18,7 +18,7 @@ class VehicleTelemetryApiTest {
         var stale = new VehicleTelemetryApi.Snapshot("stale-train",
                 System.currentTimeMillis() - 10_000, 1500, 20,
                 480, 820, 210, true, true, true);
-        VehicleTelemetryApi.receiveRemote(stale);
+        VehicleTelemetryApi.receiveRemote(stale, System.currentTimeMillis() - 10_000);
         assertTrue(VehicleTelemetryApi.getLatest("stale-train").isEmpty());
         VehicleTelemetryApi.remove("stale-train");
     }
