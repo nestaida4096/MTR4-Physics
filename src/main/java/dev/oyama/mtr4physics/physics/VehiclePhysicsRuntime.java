@@ -466,25 +466,26 @@ public final class VehiclePhysicsRuntime {
             }
             double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
             double mtrStoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
-            double stoppingDistanceM = Double.POSITIVE_INFINITY;
-            if (!clientside) {
-                stoppingDistanceM = mtrStoppingPoint - railProgress;
+            double stoppingDistanceM = mtrStoppingPoint - railProgress;
 
-                // MTR's native -8 EB remains authoritative. Normal ATO is replaced
-                // with a multi-notch controller; manual driving is never modified.
-                if (!manual && powerLevel > -8 && !preserveMtrMovementState) {
-                    double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
-                    double maxDeceleration = Math.max(0,
-                            ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
-                    boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0;
-                    powerLevel = AtoController.selectNotch(runtimeState.atoState,
-                            Math.max(0, speedAtStartMPerMs * 1000.0),
-                            targetSpeedMps, stoppingDistanceM,
-                            maxAcceleration, maxDeceleration, delayed, elapsedMillis);
-                    invoke(extra, "setPowerLevel", int.class, powerLevel);
+            // Run the same ATO decision on both logical sides so client prediction
+            // does not keep applying a stale MTR notch while the server's notch
+            // update is in transit. Only the server writes the authoritative notch;
+            // the client's selected value is local to this physics prediction.
+            // MTR's native -8 EB remains authoritative and manual driving is unchanged.
+            if (!manual && powerLevel > -8 && !preserveMtrMovementState) {
+                double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
+                double maxDeceleration = Math.max(0,
+                        ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
+                boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0;
+                int selectedNotch = AtoController.selectNotch(runtimeState.atoState,
+                        Math.max(0, speedAtStartMPerMs * 1000.0),
+                        targetSpeedMps, stoppingDistanceM,
+                        maxAcceleration, maxDeceleration, delayed, elapsedMillis);
+                if (!clientside) {
+                    invoke(extra, "setPowerLevel", int.class, selectedNotch);
                 }
-            } else {
-                targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
+                powerLevel = selectedNotch;
             }
 
             double tractionScale = powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 0.0;
