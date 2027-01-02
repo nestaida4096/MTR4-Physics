@@ -448,10 +448,10 @@ public final class VehiclePhysicsRuntime {
                     && speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
             boolean preserveMtrMovementState = startedThisTick
                     || arrivedThisTick || remainedStoppedThisTick;
-            if (!manual && (arrivedThisTick || remainedStoppedThisTick || startedThisTick)) {
-                // ATO's notch state belongs to one uninterrupted movement phase.
-                // Clear any service-brake command retained through station dwell
-                // before MTR's next startUp transition can move the vehicle again.
+            if (!manual && (arrivedThisTick || startedThisTick)) {
+                // Reset once at the movement/dwell boundary. Do not clear the ATO
+                // brake hysteresis on every stopped tick; doing so re-arms the
+                // controller repeatedly during station dwell.
                 runtimeState.atoState.resetForStop();
             }
             double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
@@ -488,7 +488,7 @@ public final class VehiclePhysicsRuntime {
                     ? configured.stream().filter(CarPhysicsConfig::motorized)
                     .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                             * MotorControlModel.regenerativeFactor(car,
-                                    Math.min(0.65, brakeScale * 0.65), regenerationSpeedMps)).sum() : 0;
+                                    Math.min(0.85, brakeScale * 0.85), regenerationSpeedMps)).sum() : 0;
 
             // Electrical section membership is an explicit persisted mapping. No
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
@@ -666,12 +666,14 @@ public final class VehiclePhysicsRuntime {
                 speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
             } else if (manual) {
                 speedCapMps = ((Number) invoke(extra, "getMaxManualSpeed")).doubleValue() * 1000.0;
-            } else if (targetSpeedMps >= 0) {
-                speedCapMps = targetSpeedMps;
             } else {
-                speedCapMps = Math.max(0, speedAfterMtr * 1000.0);
+                // Automatic speed-limit violations are recovered with B7 in the
+                // ATO controller. Do not snap the physical speed to the limit.
+                speedCapMps = Double.POSITIVE_INFINITY;
             }
-            candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
+            if (Double.isFinite(speedCapMps)) {
+                candidateMps = Math.min(candidateMps, Math.max(0, speedCapMps));
+            }
             if (!clientside) {
                 candidateMps = AutomaticStopAlignment.retainApproachSpeed(
                         manual, preserveMtrMovementState, targetSpeedMps, candidateMps,
@@ -732,7 +734,7 @@ public final class VehiclePhysicsRuntime {
             // Run the same pneumatic state machine on both logical sides so local
             // sound playback follows the authoritative physical pressure model.
             PneumaticPressureModel.State pneumatic = PneumaticPressureModel.advance(
-                    runtimeState.pneumaticState, brakeScale, maximumBrakeCylinderKpa,
+                    runtimeState.pneumaticState, effectiveBrakeScale, maximumBrakeCylinderKpa,
                     elapsedMillis / 1000.0);
             runtimeState.pneumaticState = pneumatic;
             runtimeState.mainReservoirPressurePa = pneumatic.mainReservoirKpa() * 1000.0;
