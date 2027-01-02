@@ -384,6 +384,14 @@ public final class VehiclePhysicsRuntime {
                                 ? ((Number) invoke(extra, "getTotalVehicleLength")).doubleValue() : 0);
             }
 
+            // A stopped vehicle at the first route boundary can still be at the
+            // depot's defaultPosition. Setting railProgress to that exact value
+            // leaves getIsOnRoute() false, so MTR simulateInDepot() resets speed
+            // on the next tick. Mirror MTR startUp()'s positive depot-entry seed.
+            double defaultPosition = ((Number) invoke(extra, "getDefaultPosition")).doubleValue();
+            departureProgress = AutomaticStationControl.ensurePastDepotBoundary(
+                    departureProgress, defaultPosition);
+
             double blockedDistance = ((Number) invokeWithCompatibleArguments(
                     vehicle, "railBlockedDistance", currentIndex, departureProgress,
                     0.0, vehiclePositions, true, false)).doubleValue();
