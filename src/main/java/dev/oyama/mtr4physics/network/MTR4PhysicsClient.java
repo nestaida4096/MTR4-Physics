@@ -132,10 +132,8 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                     // Ignore malformed snapshots without interrupting packet processing.
                 }
             }
-            client.execute(() -> {
-                dev.oyama.mtr4physics.physics.VehicleStateApi.clearRemote();
-                snapshots.forEach(dev.oyama.mtr4physics.physics.VehicleStateApi::receiveRemote);
-            });
+            client.execute(() ->
+                    snapshots.forEach(dev.oyama.mtr4physics.physics.VehicleStateApi::receiveRemote));
         });
         ClientPlayNetworking.registerGlobalReceiver(PhysicsNetworking.ELECTRICAL_SYNC, (client, handler, buf, responseSender) -> {
             int count = Math.max(0, Math.min(4096, buf.readVarInt()));
@@ -164,8 +162,6 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
                     MTR4Physics.LOGGER.info(
                             "Electrical telemetry packet received: snapshots={}", snapshots.size());
                 }
-                SIV_AVAILABLE.clear();
-                dev.oyama.mtr4physics.physics.VehicleTelemetryApi.clearRemote();
                 for (var snapshot : snapshots) {
                     long id = Long.parseLong(snapshot.vehicleId());
                     SIV_AVAILABLE.put(id, snapshot.sivAvailable());
