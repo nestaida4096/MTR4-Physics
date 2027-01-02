@@ -55,6 +55,27 @@ class AtoControllerTest {
     }
 
     @Test
+    void startsStationBrakingFromRemainingDistanceBeforeMtrStopSentinel() {
+        AtoController.State state = new AtoController.State();
+
+        int braking = AtoController.selectNotch(state, 20.0, 30.0, 300.0,
+                1.0, 1.0, false, 100);
+        assertTrue(braking < 0);
+
+        int continued = AtoController.selectNotch(state, 19.0, 30.0, 270.0,
+                1.0, 1.0, false, 100);
+        assertTrue(continued < 0);
+    }
+
+    @Test
+    void keepsTractionWhenStationStoppingDistanceIsStillComfortable() {
+        AtoController.State state = new AtoController.State();
+        int notch = AtoController.selectNotch(state, 20.0, 30.0, 1_000.0,
+                1.0, 1.0, false, 100);
+        assertTrue(notch > 0);
+    }
+
+    @Test
     void stopBrakeRemainsEngagedWhenMtrTargetBrieflyReturnsToPositiveSpeed() {
         AtoController.State state = new AtoController.State();
 
