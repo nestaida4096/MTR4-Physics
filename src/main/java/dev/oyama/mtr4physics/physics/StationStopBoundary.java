@@ -12,7 +12,7 @@ import java.util.List;
  * point are close. It is never moved backwards.</p>
  */
 final class StationStopBoundary {
-    static final double DEFAULT_TOLERANCE_METERS = 0.75;
+    static final double DEFAULT_TOLERANCE_METERS = 0.05;
 
     private StationStopBoundary() {
     }
