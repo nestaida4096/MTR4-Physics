@@ -119,6 +119,18 @@ public final class VehicleTelemetryApi {
                 pneumaticAvailable, state.tractionPowerFactor()));
     }
 
+    /** Marks the latest server sample unavailable after an adapter tick failed. */
+    static void markUnavailable(String vehicleId) {
+        if (vehicleId == null || vehicleId.isBlank()) return;
+        Snapshot previous = LATEST.get(vehicleId);
+        double brakePipe = previous == null ? 0 : previous.brakePipePressureKpa();
+        double reservoir = previous == null ? 0 : previous.mainReservoirPressureKpa();
+        double cylinder = previous == null ? 0 : previous.brakeCylinderPressureKpa();
+        publish(new Snapshot(vehicleId, System.currentTimeMillis(),
+                0, 0, brakePipe, reservoir, cylinder,
+                false, false, false, false, false, 0));
+    }
+
     /** Accepts an authoritative server snapshot on the client side. */
     public static void receiveRemote(Snapshot snapshot) {
         receiveRemote(snapshot, System.currentTimeMillis());
