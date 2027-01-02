@@ -168,40 +168,6 @@ public abstract class VehiclePhysicsMixin {
         }
     }
 
-    @Inject(method = "startUp", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
-    private void mtr4physics$guardStartup(CallbackInfo ci) {
-        boolean supplied = VehiclePhysicsRuntime.hasTractionSupply(this);
-        dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
-                "MTR Vehicle.startUp electrical gate: supplied={} {}",
-                supplied, VehiclePhysicsRuntime.describeVehicleState(this));
-        if (!supplied) ci.cancel();
-    }
-
-    @Inject(method = "startUp", at = @At("TAIL"), remap = false, require = 0)
-    private void mtr4physics$diagnoseStartupTail(CallbackInfo ci) {
-        try {
-            long doorCooldown = findField(getClass(), "doorCooldown").getLong(this);
-            double speed = findField(getClass(), "speed").getDouble(this);
-            double progress = findField(getClass(), "railProgress").getDouble(this);
-            dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
-                    "MTR Vehicle.startUp result: vehicle={} speedMPerMs={} railProgress={} doorCooldown={} {}",
-                    findField(getClass(), "id").get(this), speed, progress, doorCooldown,
-                    VehiclePhysicsRuntime.describeVehicleState(this));
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn(
-                    "Could not inspect MTR Vehicle.startUp result: {}", exception.toString());
-        }
-    }
-
-    @Inject(method = "tryStartUp", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
-    private void mtr4physics$guardTryStartup(CallbackInfo ci) {
-        boolean supplied = VehiclePhysicsRuntime.hasTractionSupply(this);
-        dev.oyama.mtr4physics.MTR4Physics.LOGGER.info(
-                "MTR Vehicle.tryStartUp electrical gate: supplied={} {}",
-                supplied, VehiclePhysicsRuntime.describeVehicleState(this));
-        if (!supplied) ci.cancel();
-    }
-
     @Unique
     private static java.lang.reflect.Field findField(Class<?> type, String name) throws NoSuchFieldException {
         Class<?> current = type;
