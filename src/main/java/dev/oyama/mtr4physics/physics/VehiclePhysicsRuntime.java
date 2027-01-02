@@ -502,6 +502,39 @@ public final class VehiclePhysicsRuntime {
         write(vehicle, "lastMovementMillis", currentMillis);
     }
 
+    /**
+     * MTR scheduled depot dispatch calls Vehicle.startUp() directly from
+     * Siding.tryStartUp(). This path does not pass through the automatic
+     * station-stop controller, so discard ATO/brake-transition state from
+     * the previous run when MTR has actually started the vehicle.
+     * Manual driving remains on its native path.
+     */
+    public static void resetAutomaticStateAfterMtrStartUp(Object vehicle) {
+        try {
+            if (Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) {
+                return;
+            }
+            double speedMPerMs = ((Number) read(vehicle, "speed")).doubleValue();
+            if (!Double.isFinite(speedMPerMs) || speedMPerMs <= 0) return;
+
+            String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            RuntimeState runtimeState = stateFor(runtimeStateKey(false, vehicleId));
+            runtimeState.atoState.resetForStop();
+            runtimeState.brakeTransitionState.reset();
+            runtimeState.previousSpeedMps = 0;
+            runtimeState.lastObservedSpeedMps = 0;
+            runtimeState.stopSessionInitialized = false;
+            runtimeState.stoppedPathIndex = -1;
+            runtimeState.stationStop = false;
+            runtimeState.doorOpenRequested = false;
+            runtimeState.doorCloseRemainingMillis = 0;
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            MTR4Physics.LOGGER.error(
+                    "Could not reset automatic physics state after MTR startup", exception);
+        }
+    }
+
     public static boolean isManual(Object vehicle) {
         try {
             Object extra = read(vehicle, "vehicleExtraData");
