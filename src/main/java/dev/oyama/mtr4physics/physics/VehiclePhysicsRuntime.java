@@ -458,10 +458,11 @@ public final class VehiclePhysicsRuntime {
                     && speedAtStartMPerMs <= 0 && speedAfterMtr <= 0;
             boolean preserveMtrMovementState = startedThisTick
                     || arrivedThisTick || remainedStoppedThisTick;
-            if (!manual && (arrivedThisTick || startedThisTick)) {
-                // Reset once at the movement/dwell boundary. Do not clear the ATO
-                // brake hysteresis on every stopped tick; doing so re-arms the
-                // controller repeatedly during station dwell.
+            if (!manual && (arrivedThisTick || startedThisTick
+                    || clientside && remainedStoppedThisTick)) {
+                // The server resets once at the movement/dwell boundary. The client
+                // has no native startUp callback, so reset its prediction state while
+                // it remains stopped; the first moving prediction then starts cleanly.
                 runtimeState.atoState.resetForStop();
             }
             double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
@@ -477,7 +478,8 @@ public final class VehiclePhysicsRuntime {
                 double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
                 double maxDeceleration = Math.max(0,
                         ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
-                boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0;
+                boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0
+                        || clientside && powerLevel >= 6;
                 int selectedNotch = AtoController.selectNotch(runtimeState.atoState,
                         Math.max(0, speedAtStartMPerMs * 1000.0),
                         targetSpeedMps, stoppingDistanceM,
