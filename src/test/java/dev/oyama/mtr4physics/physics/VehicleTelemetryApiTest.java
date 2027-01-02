@@ -80,6 +80,23 @@ class VehicleTelemetryApiTest {
         VehicleTelemetryApi.remove("solved-train");
     }
 
+    @Test
+    void failedPhysicsTickMarksTelemetryUnavailableInsteadOfReusingOldValues() {
+        VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot("failed-train",
+                System.currentTimeMillis(), 1500, 80, 480, 820, 210,
+                true, true, true));
+        VehicleTelemetryApi.markUnavailable("failed-train");
+
+        var current = VehicleTelemetryApi.getLatest("failed-train").orElseThrow();
+        assertFalse(current.electricalDataAvailable());
+        assertFalse(current.pneumaticDataAvailable());
+        assertFalse(current.tractionAvailable());
+        assertEquals(480, current.brakePipePressureKpa(), 1.0e-9);
+        assertEquals(820, current.mainReservoirPressureKpa(), 1.0e-9);
+        assertEquals(210, current.brakeCylinderPressureKpa(), 1.0e-9);
+        VehicleTelemetryApi.remove("failed-train");
+    }
+
     @Test void rejectsNegativeTelemetry() {
         assertThrows(IllegalArgumentException.class, () ->
                 new VehicleTelemetryApi.Snapshot("train-1", 100,
