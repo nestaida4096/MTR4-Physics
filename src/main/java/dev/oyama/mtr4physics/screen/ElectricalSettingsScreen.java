@@ -78,8 +78,10 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
                         ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC,v,hz,0.08,3000,500,1.15,dimension,x,y,z,internalSourceEnabled));
             } else {
                 var type=ac?ElectricalSystemModel.SupplyType.AC:ElectricalSystemModel.SupplyType.DC;
-                MTR4PhysicsClient.updateElectrical(sidingId,new ElectricalSystemModel.Substation(defaultSectionId,type,v,hz,0.08,3000,500,1.15,"minecraft:overworld",0,0,0,internalSourceEnabled),
-                    new ElectricalSystemModel.VehicleCompatibility(type,v*.75,v*1.25,ac?hz*.9:0,ac?hz*1.1:0,v*.8,v*.85,v*1.08));
+                MTR4PhysicsClient.updateElectrical(sidingId,
+                        new ElectricalSystemModel.Substation(defaultSectionId, type, v, hz,
+                                0.08, 3000, 500, 1.15, "minecraft:overworld", 0, 0, 0,
+                                internalSourceEnabled));
             }
             MinecraftClient.getInstance().openScreen(new Screen(previous));
         } catch(RuntimeException e){dev.oyama.mtr4physics.MTR4Physics.LOGGER.warn("Invalid substation settings",e);}
@@ -91,5 +93,10 @@ public final class ElectricalSettingsScreen extends MTRScreenBase {
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Frequency (Hz; AC only)"),left,top+44,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Internal source: "+(internalSourceEnabled?"enabled":"disabled")),left,top+120,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Current limit controls maximum output power"),left,top+154,0xFFCCCCCC,false,GraphicsHolder.getDefaultLight());
+        if (sidingId != null) {
+            g.drawText(org.mtr.mapping.mapper.TextHelper.literal(
+                    "Set each train's rated voltage separately in Vehicle Compatibility."),
+                    left, top + 170, 0xFFFFCC80, false, GraphicsHolder.getDefaultLight());
+        }
     }
 }
