@@ -8,8 +8,24 @@ final class AutomaticStationControl {
             DOOR_OPEN_DELAY_MILLIS + DOOR_MOVE_TIME_MILLIS;
     static final double INITIAL_DEPARTURE_SPEED_MPS = 0.03;
     static final double STOP_POSITION_EPSILON_METERS = 0.05;
+    // Match MTR 4.0.5 Siding.ACCELERATION_DEFAULT used by Vehicle.startUp().
+    static final double DEPOT_ENTRY_OFFSET_METERS = 1.0 / 250_000.0;
 
     private AutomaticStationControl() {
+    }
+
+    /**
+     * MTR considers a vehicle on-route only when railProgress is strictly greater
+     * than VehicleExtraData#getDefaultPosition(). When dispatching at the depot
+     * boundary, preserve the same small forward seed used by MTR's startUp().
+     */
+    static double ensurePastDepotBoundary(double departureProgress, double defaultPosition) {
+        if (!Double.isFinite(departureProgress) || !Double.isFinite(defaultPosition)) {
+            return departureProgress;
+        }
+        return departureProgress <= defaultPosition
+                ? defaultPosition + DEPOT_ENTRY_OFFSET_METERS
+                : departureProgress;
     }
 
     static long doorCloseTimeMillis(long totalDwellMillis) {
