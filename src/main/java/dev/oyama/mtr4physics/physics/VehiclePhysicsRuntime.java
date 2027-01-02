@@ -53,6 +53,9 @@ public final class VehiclePhysicsRuntime {
         try {
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
             if (clientside) {
+                Object clientExtra = read(vehicle, "vehicleExtraData");
+                int clientPowerLevel = ((Number) invoke(clientExtra, "getPowerLevel")).intValue();
+                if (startupCanProceedWithoutTraction(clientPowerLevel)) return true;
                 String clientVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
                 VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
                 // Client startup is prediction only. Missing or delayed telemetry must
