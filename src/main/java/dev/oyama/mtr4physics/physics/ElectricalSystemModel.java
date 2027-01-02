@@ -2,6 +2,7 @@ package dev.oyama.mtr4physics.physics;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Reduced-order shared DC-link/overhead-supply model for one electrical section. */
 public final class ElectricalSystemModel {
@@ -28,6 +29,44 @@ public final class ElectricalSystemModel {
                 throw new IllegalArgumentException("Invalid vehicle electrical compatibility range");
             }
         }
+    }
+
+    /**
+     * Combines the electrical limits of all powered vehicle definitions in a consist.
+     * The resulting profile is the intersection of their permitted ranges; the most
+     * restrictive auxiliary, traction and regeneration thresholds are retained.
+     */
+    public static Optional<VehicleCompatibility> combineVehicleCompatibility(
+            List<VehicleCompatibility> profiles) {
+        if (profiles == null || profiles.isEmpty() || profiles.stream().anyMatch(Objects::isNull)) {
+            return Optional.empty();
+        }
+
+        SupplyType type = profiles.get(0).supplyType();
+        double minimumVoltage = 0;
+        double maximumVoltage = Double.POSITIVE_INFINITY;
+        double minimumFrequency = 0;
+        double maximumFrequency = Double.POSITIVE_INFINITY;
+        double sivMinimum = 0;
+        double tractionMinimum = 0;
+        double regenerationCutout = Double.POSITIVE_INFINITY;
+
+        for (VehicleCompatibility profile : profiles) {
+            if (profile.supplyType() != type) return Optional.empty();
+            minimumVoltage = Math.max(minimumVoltage, profile.minimumVoltageV());
+            maximumVoltage = Math.min(maximumVoltage, profile.maximumVoltageV());
+            minimumFrequency = Math.max(minimumFrequency, profile.minimumAcFrequencyHz());
+            maximumFrequency = Math.min(maximumFrequency, profile.maximumAcFrequencyHz());
+            sivMinimum = Math.max(sivMinimum, profile.sivMinimumVoltageV());
+            tractionMinimum = Math.max(tractionMinimum, profile.tractionMinimumVoltageV());
+            regenerationCutout = Math.min(regenerationCutout, profile.regenerationCutoutVoltageV());
+        }
+
+        if (minimumVoltage > maximumVoltage || minimumFrequency > maximumFrequency) {
+            return Optional.empty();
+        }
+        return Optional.of(new VehicleCompatibility(type, minimumVoltage, maximumVoltage,
+                minimumFrequency, maximumFrequency, sivMinimum, tractionMinimum, regenerationCutout));
     }
 
     public record Substation(
