@@ -424,12 +424,14 @@ public final class VehiclePhysicsRuntime {
             // Electrical section membership is an explicit persisted mapping. No
             // chunk is loaded or queried by this path; an unmapped train is unpowered.
             ElectricalSystemModel.VehicleState electricalState = null;
+            boolean electricalStateKnown = false;
             if (clientside) {
                 VehicleTelemetryApi.Snapshot authoritative = VehicleTelemetryApi.getLatest(runtimeVehicleId).orElse(null);
                 // getLatest() is empty once the last packet receipt is stale.
                 // Do not compare a server-originated sample timestamp against the
                 // client wall clock: the clocks are not guaranteed to be synchronized.
                 boolean fresh = authoritative != null;
+                electricalStateKnown = fresh;
                 boolean supplied = fresh && authoritative.tractionAvailable()
                         && authoritative.electricalDataAvailable()
                         && authoritative.contactLineVoltageV() > 1.0;
@@ -472,19 +474,21 @@ public final class VehiclePhysicsRuntime {
                     supply = attenuatedSupply(nearby, vehicle, railProgress, vehicleCompatibility);
                     if (supply == null) {
                         ElectricalRuntime.setUnavailable(runtimeVehicleId);
+                        electricalStateKnown = true;
                         electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                     } else {
-                        // update() only queues the latest demand and returns the previous
-                        // solved state. Resolve this vehicle's demand before evaluating
-                        // traction; otherwise the first positive-notch tick always sees
-                        // the default unavailable state and can remain inhibited.
+                        // The section is solved once at END_SERVER_TICK. Until this
+                        // vehicle has a completed solve, use the unloaded-supply
+                        // compatibility result, matching the client's first-tick prediction.
+                        boolean previousSolveAvailable =
+                                ElectricalRuntime.hasSolvedState(runtimeVehicleId);
                         ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
                                 tractionKw, regenerativeKw, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
-                        // Section demands are solved once at END_SERVER_TICK. Solving
-                        // the entire shared section here for every vehicle made the
-                        // tick cost grow quadratically with the number of trains.
-                        electricalState = ElectricalRuntime.state(runtimeVehicleId);
+                        electricalStateKnown = previousSolveAvailable;
+                        electricalState = previousSolveAvailable
+                                ? ElectricalRuntime.state(runtimeVehicleId)
+                                : evaluateUnloadedSupply(supply, vehicleCompatibility);
                     }
                     electricalDiagnostic(runtimeVehicleId,
                             "Vehicle electrical trace demand: vehicle={} section={} supplyValid={} tractionKw={} regenKw={} returnedState={} telemetry={}V/{}A available={}",
@@ -497,6 +501,7 @@ public final class VehiclePhysicsRuntime {
                             "Vehicle electrical trace rejected: vehicle={} reason=NO_SUBSTATION_OR_POSITION_RESOLUTION siding={} progress={}",
                             runtimeVehicleId, sidingId, railProgress);
                     ElectricalRuntime.setUnavailable(runtimeVehicleId);
+                    electricalStateKnown = true;
                     electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
                 }
                 if (powerLevel > 0) {
@@ -505,7 +510,7 @@ public final class VehiclePhysicsRuntime {
                     // from authorizing traction after supply loss.
                     ElectricalRuntime.ElectricalTelemetry solved = ElectricalRuntime.telemetry(runtimeVehicleId);
                     boolean tractionPermitted = electricalState.tractionAvailable()
-                            && solved.available() && solved.voltageV() > 1.0;
+                            && (!electricalStateKnown || solved.available() && solved.voltageV() > 1.0);
                     tractionScale = tractionPermitted
                             ? tractionScale * electricalState.tractionPowerFactor() : 0;
                     if (!tractionPermitted) {
@@ -516,6 +521,7 @@ public final class VehiclePhysicsRuntime {
                                     0, 0, supply,
                                     Math.max(0, speedAtStartMPerMs * 1000.0));
                             electricalState = ElectricalRuntime.state(runtimeVehicleId);
+                            electricalStateKnown = ElectricalRuntime.hasSolvedState(runtimeVehicleId);
                         }
                         MTR4Physics.LOGGER.debug(
                                 "Traction inhibited: vehicle={} notch={} voltage={}V available={} tractionAvailable={}",
@@ -596,8 +602,8 @@ public final class VehiclePhysicsRuntime {
                 } else {
                     ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(runtimeVehicleId);
                     ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(runtimeVehicleId);
-                    supplied = state.tractionAvailable() && measured.available()
-                            && measured.voltageV() > 1.0;
+                    supplied = electricalState != null && electricalState.tractionAvailable()
+                            && (!electricalStateKnown || measured.available() && measured.voltageV() > 1.0);
                 }
                 if (!supplied) candidateMps = Math.min(candidateMps, speedMps);
             }
@@ -800,6 +806,18 @@ public final class VehiclePhysicsRuntime {
                         entryVehicleId, exception.getClass().getName(), String.valueOf(exception.getMessage()));
             }
         }
+    }
+
+    private static ElectricalSystemModel.VehicleState evaluateUnloadedSupply(
+            ElectricalSystemModel.Substation supply,
+            ElectricalSystemModel.VehicleCompatibility compatibility) {
+        if (supply == null || compatibility == null) {
+            return new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
+        }
+        double voltage = supply.nominalVoltageV();
+        ElectricalSystemModel.SectionState unloaded = new ElectricalSystemModel.SectionState(
+                supply.sectionId(), voltage, 0, 0, 0, false, false, voltage);
+        return ElectricalSystemModel.evaluate(supply, unloaded, compatibility);
     }
 
     private static double predictMtrProgress(Object extra, double progress, double speedMps,
