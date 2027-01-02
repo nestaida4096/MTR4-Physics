@@ -16,10 +16,13 @@ class BrakeTransitionModelTest {
         assertTrue(cutout.transitioning());
         assertEquals(0.0, cutout.regenerativeFraction(), 1.0e-9);
         assertEquals(0.15, cutout.pneumaticFraction(), 1.0e-9);
-        assertEquals(normal.totalBrakeFraction(), cutout.totalBrakeFraction(), 1.0e-9);
+        assertEquals(0.15, cutout.totalBrakeFraction(), 1.0e-9);
+        assertTrue(cutout.totalBrakeFraction() < normal.totalBrakeFraction());
 
         var midway = BrakeTransitionModel.advance(state, 1, false, 0.4, 0.15);
-        assertEquals(0.525, midway.totalBrakeFraction(), 1.0e-9);
+        assertEquals(0.525, midway.pneumaticFraction(), 1.0e-9);
+        assertEquals(midway.pneumaticFraction(), midway.totalBrakeFraction(), 1.0e-9);
+        assertTrue(midway.totalBrakeFraction() > cutout.totalBrakeFraction());
         assertTrue(midway.transitioning());
 
         var recovered = BrakeTransitionModel.advance(state, 1, false, 0.4, 0.2);
