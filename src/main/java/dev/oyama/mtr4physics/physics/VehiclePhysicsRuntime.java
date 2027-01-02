@@ -265,24 +265,24 @@ public final class VehiclePhysicsRuntime {
      * @return true when the Mod fully handled this stopped tick and MTR's
      *         simulateStopped implementation must be cancelled.
      */
-    public static boolean handleAutomaticStopped(Object vehicle, long elapsedMillis,
+    public static int handleAutomaticStopped(Object vehicle, long elapsedMillis,
             Object vehiclePositions, int currentIndex) {
         try {
             if (elapsedMillis < 0 || Boolean.TRUE.equals(read(vehicle, "isClientside"))
                     || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) {
-                return false;
+                return 0;
             }
 
             Object extra = read(vehicle, "vehicleExtraData");
             Object pathObject = read(extra, "immutablePath");
             if (!(pathObject instanceof List<?> path) || path.isEmpty()
                     || currentIndex < 0 || currentIndex >= path.size()) {
-                return false;
+                return 0;
             }
 
             double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
             double speedMps = Math.abs(((Number) read(vehicle, "speed")).doubleValue()) * 1000.0;
-            if (!Double.isFinite(progress) || speedMps > 0.05) return false;
+            if (!Double.isFinite(progress) || speedMps > 0.05) return 0;
 
             Object currentPath = path.get(currentIndex);
             double currentStart = ((Number) invoke(currentPath, "getStartDistance")).doubleValue();
@@ -374,7 +374,7 @@ public final class VehiclePhysicsRuntime {
                         && currentIndex >= ((Number) invoke(extra, "getRepeatIndex2")).intValue()
                         ? ((Number) invoke(extra, "getRepeatIndex1")).intValue()
                         : currentIndex;
-                if (nextIndex < 0 || nextIndex >= path.size()) return false;
+                if (nextIndex < 0 || nextIndex >= path.size()) return 0;
                 Object nextPath = path.get(nextIndex);
                 reverseAtDeparture = previousPath != null
                         && Boolean.TRUE.equals(invokeWithCompatibleArguments(
@@ -391,7 +391,7 @@ public final class VehiclePhysicsRuntime {
             boolean canDepart = AutomaticStationControl.canDepart(
                     stationStop, elapsedDwellMillis, totalDwellMillis,
                     runtimeState.doorCloseRemainingMillis, doorsOpen, trackClear);
-            if (!canDepart) return true;
+            if (!canDepart) return 1;
 
             // Dispatch is now entirely owned by this Mod. Do not call MTR startUp:
             // its tiny fixed seed speed was below the physics departure detector's
@@ -421,11 +421,11 @@ public final class VehiclePhysicsRuntime {
             runtimeState.stationStop = false;
             runtimeState.doorOpenRequested = false;
             runtimeState.doorCloseRemainingMillis = 0;
-            return true;
+            return 2;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             // Fall back to MTR's native stopped lifecycle if any pinned member
             // is unavailable. The caller only cancels after a complete handling.
-            return false;
+            return 0;
         }
     }
 
