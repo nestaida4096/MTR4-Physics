@@ -30,126 +30,6 @@ public final class VehiclePhysicsRuntime {
     private VehiclePhysicsRuntime() {
     }
 
-    /**
-     * Re-evaluate the supply before MTR's own startup path is allowed to set speed.
-     * This path uses persisted settings and rail position only; it never loads chunks.
-     */
-    /**
-     * Startup can run before ATO replaces the preceding station's brake notch.
-     * Neutral and service-brake notches therefore probe supply at a P5-equivalent
-     * traction demand; an active emergency brake remains a startup interlock.
-     */
-    static double startupTractionProbeScale(int powerLevel) {
-        if (powerLevel <= -8) return 0.0;
-        return powerLevel > 0 ? Math.min(1.4, powerLevel / 5.0) : 1.0;
-    }
-
-    /** Neutral/service-brake state is not a traction demand and must not block door-close startup. */
-    static boolean startupCanProceedWithoutTraction(int powerLevel) {
-        return powerLevel <= 0 && powerLevel > -8;
-    }
-
-    public static boolean hasTractionSupply(Object vehicle) {
-        try {
-            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
-            if (clientside) {
-                Object clientExtra = read(vehicle, "vehicleExtraData");
-                int clientPowerLevel = ((Number) invoke(clientExtra, "getPowerLevel")).intValue();
-                if (startupCanProceedWithoutTraction(clientPowerLevel)) return true;
-                String clientVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
-                VehicleTelemetryApi.Snapshot snapshot = VehicleTelemetryApi.getLatest(clientVehicleId).orElse(null);
-                // Client startup is prediction only. Missing or delayed telemetry must
-                // never cancel the local MTR startup; the server performs the hard gate.
-                // getLatest() already applies the client-local packet-receipt timeout.
-                // The sample timestamp belongs to the server clock and must not be
-                // compared with this client's wall clock.
-                if (snapshot == null) return true;
-                return snapshot.tractionAvailable()
-                        && snapshot.electricalDataAvailable() && snapshot.contactLineVoltageV() > 1.0;
-            }
-            Object extra = read(vehicle, "vehicleExtraData");
-            int powerLevel = ((Number) invoke(extra, "getPowerLevel")).intValue();
-            // MTR invokes startup after door closure, while the preceding station's
-            // service-brake notch can still be present. Do not cancel that lifecycle
-            // transition based on a synthetic P5 probe; actual traction is gated in
-            // applyInternal as soon as ATO/manual operation requests positive power.
-            if (startupCanProceedWithoutTraction(powerLevel)) return true;
-            long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
-            String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
-            List<CarPhysicsConfig> cars = WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
-            if (cars.isEmpty()) {
-                electricalDiagnostic(vehicleId,
-                        "Traction startup rejected: vehicle={} reason=NO_CAR_PHYSICS_PROFILE siding={} powerLevel={}",
-                        vehicleId, sidingId, powerLevel);
-                ElectricalRuntime.setUnavailable(vehicleId);
-                publishUnavailableTelemetry(vehicleId);
-                return false;
-            }
-            double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
-            ElectricalSystemModel.Substation substation = resolveSubstation(vehicle, extra, progress, sidingId);
-            if (substation == null) {
-                electricalDiagnostic(vehicleId,
-                        "Traction startup rejected: vehicle={} reason=NO_SUBSTATION_IN_COVERAGE dimension={} siding={} railProgress={}",
-                        vehicleId, safeDimension(vehicle), sidingId, progress);
-                ElectricalRuntime.setUnavailable(vehicleId);
-                publishUnavailableTelemetry(vehicleId);
-                return false;
-            }
-            ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
-                    resolveVehicleCompatibility(extra, cars);
-            ElectricalSystemModel.Substation supply = attenuatedSupply(
-                    substation, vehicle, progress, vehicleCompatibility);
-            if (supply == null) {
-                electricalDiagnostic(vehicleId,
-                        "Traction startup rejected: vehicle={} reason=VEHICLE_POSITION_UNAVAILABLE substation={} railProgress={}",
-                        vehicleId, substation.sectionId(), progress);
-                ElectricalRuntime.setUnavailable(vehicleId);
-                publishUnavailableTelemetry(vehicleId);
-                return false;
-            }
-            double notchScale = startupTractionProbeScale(powerLevel);
-            if (notchScale <= 0.0) return false;
-            double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
-                    .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * notchScale).sum();
-            ElectricalRuntime.updateWithCompatibility(vehicleId, supply.sectionId(), vehicleCompatibility,
-                    requestedKw, 0, supply, 0);
-            ElectricalRuntime.solvePending();
-            ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
-            ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
-            electricalDiagnostic(vehicleId,
-                    "Traction startup evaluation: vehicle={} section={} substation={} distanceAdjustedVoltage={}V requestedKw={} notch={} state={} telemetry={}V/{}A available={}",
-                    vehicleId, supply.sectionId(), substation.sectionId(), supply.nominalVoltageV(),
-                    requestedKw, powerLevel, state, measured.voltageV(), measured.currentA(), measured.available());
-            VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
-                    vehicleId, System.currentTimeMillis(), measured.voltageV(), measured.currentA(),
-                    0, 0, 0, state.sivAvailable(), state.tractionAvailable(),
-                    state.regenerativeBrakingAvailable(), true, false));
-            boolean available = state.tractionAvailable() && measured.available() && measured.voltageV() > 1.0;
-            if (!available) {
-                // A failed startup check must not leave an impossible traction
-                // power request registered against the section.
-                ElectricalRuntime.updateWithCompatibility(vehicleId, supply.sectionId(), vehicleCompatibility,
-                        0, 0, supply, 0);
-                ElectricalRuntime.solvePending();
-                state = ElectricalRuntime.state(vehicleId);
-                measured = ElectricalRuntime.telemetry(vehicleId);
-                electricalDiagnostic(vehicleId,
-                        "Traction startup rejected: vehicle={} reason=ELECTRICAL_EVALUATION_FAILED section={} state={} voltage={}V measuredAvailable={}",
-                        vehicleId, supply.sectionId(), state, measured.voltageV(), measured.available());
-            }
-            return available;
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            MTR4Physics.LOGGER.error("Fail-safe traction startup check failed; startup is inhibited", exception);
-            try {
-                String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
-                publishUnavailableTelemetry(vehicleId);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Preserve the original startup failure; diagnostics above contain its cause.
-            }
-            return false;
-        }
-    }
-
     /** Compact state description used by the stopped-train diagnostics. */
     public static String describeVehicleState(Object vehicle) {
         try {
@@ -194,12 +74,6 @@ public final class VehiclePhysicsRuntime {
         } catch (ReflectiveOperationException | RuntimeException exception) {
             return null;
         }
-    }
-
-    private static void publishUnavailableTelemetry(String vehicleId) {
-        VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot(
-                vehicleId, System.currentTimeMillis(), 0, 0, 0, 0, 0,
-                false, false, false, true, false));
     }
 
     /**
