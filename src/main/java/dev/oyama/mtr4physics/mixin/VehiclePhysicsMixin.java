@@ -146,6 +146,16 @@ public abstract class VehiclePhysicsMixin {
         // the stopped-state controller before it grants dispatch.
         if (VehiclePhysicsRuntime.handleAutomaticStopped(
                 this, millisElapsed, vehiclePositions, currentIndex)) {
+            // The Mod may have dispatched the vehicle during this stopped tick.
+            // Capture the post-controller state so an adapter failure cannot roll
+            // the successful departure back to the pre-dispatch stop position.
+            try {
+                mtr4physics$speedAtStart = findField(getClass(), "speed").getDouble(this);
+                mtr4physics$railProgressAtStart = findField(getClass(), "railProgress").getDouble(this);
+            } catch (ReflectiveOperationException ignored) {
+                mtr4physics$speedAtStart = 0;
+                mtr4physics$railProgressAtStart = 0;
+            }
             VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
                     mtr4physics$railProgressAtStart, millisElapsed);
             ci.cancel();
