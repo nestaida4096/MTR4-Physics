@@ -16,27 +16,26 @@ import org.mtr.mod.screen.MTRScreenBase;
 /** Minimal vehicle-side compatibility: rated voltage, AC/DC and frequency. */
 public final class VehicleCompatibilityScreen extends MTRScreenBase {
     private final ScreenExtension previous;
-    private TextFieldWidgetExtension idField, voltageField, frequencyField;
+    private final String vehicleModelId;
+    private TextFieldWidgetExtension voltageField, frequencyField;
     private ButtonWidgetExtension typeButton;
     private boolean ac;
-    public VehicleCompatibilityScreen(ScreenExtension previous) { super(previous); this.previous=previous; }
+    public VehicleCompatibilityScreen(ScreenExtension previous, String vehicleModelId) {
+        super(previous);
+        this.previous = previous;
+        this.vehicleModelId = vehicleModelId == null ? "" : vehicleModelId.trim();
+    }
 
     @Override protected void init2() {
         super.init2();
         MTR4PhysicsClient.requestVehicleProfiles();
         int left=Math.max(12,width/2-150), top=Math.max(45,height/2-100);
-        idField=field(left,top+18,"");
         voltageField=field(left,top+62,"1500");
         frequencyField=field(left,top+106,"50");
-        addChild(new ClickableWidget(idField));
         addChild(new ClickableWidget(voltageField));
         addChild(new ClickableWidget(frequencyField));
         typeButton=button(left,top+142,140,"Supply: DC",ignored->{ac=!ac;typeText();});
         addChild(new ClickableWidget(typeButton));
-        addChild(new ClickableWidget(button(left+155,top+142,145,"Detected ID",ignored->{
-            var ids=MTR4PhysicsClient.detectedVehicleIds();
-            if(!ids.isEmpty()) idField.setText2(ids.get(0));
-        })));
         addChild(new ClickableWidget(button(left,top+174,140,"Load saved",ignored->load())));
         addChild(new ClickableWidget(button(left+155,top+174,145,"Save",ignored->save())));
         addChild(new ClickableWidget(button(12,height-30,90,"Back",ignored->
@@ -54,7 +53,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         typeButton.setMessage2(new Text(org.mtr.mapping.mapper.TextHelper.literal(ac?"Supply: AC":"Supply: DC").data));
     }
     private void load() {
-        var p=MTR4PhysicsClient.vehicleProfiles().get(idField.getText2().trim());
+        var p=MTR4PhysicsClient.vehicleProfiles().get(vehicleModelId);
         if(p==null)return;
         voltageField.setText2(Double.toString((p.minimumVoltageV()+p.maximumVoltageV())/2));
         frequencyField.setText2(Double.toString((p.minimumAcFrequencyHz()+p.maximumAcFrequencyHz())/2));
@@ -62,7 +61,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
     }
     private void save() {
         try {
-            String id=idField.getText2().trim();
+            String id=vehicleModelId;
             double v=Double.parseDouble(voltageField.getText2());
             double hz=ac?Double.parseDouble(frequencyField.getText2()):0;
             if(id.isBlank()||v<=0||(ac&&hz<=0)) throw new IllegalArgumentException("Invalid vehicle supply profile");
@@ -77,7 +76,7 @@ public final class VehicleCompatibilityScreen extends MTRScreenBase {
         super.render(g,mouseX,mouseY,delta);
         int left=Math.max(12,width/2-150),top=Math.max(45,height/2-100);
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Vehicle electrical compatibility"),left,top-24,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
-        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Stable MTR vehicle ID"),left,top,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
+        g.drawText(org.mtr.mapping.mapper.TextHelper.literal("MTR vehicle definition: " + vehicleModelId),left,top+18,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Rated voltage (V)"),left,top+44,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
         g.drawText(org.mtr.mapping.mapper.TextHelper.literal("Frequency (Hz; AC only)"),left,top+88,0xFFFFFFFF,false,GraphicsHolder.getDefaultLight());
     }
