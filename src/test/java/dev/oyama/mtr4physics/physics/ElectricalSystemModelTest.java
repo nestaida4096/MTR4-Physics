@@ -80,6 +80,24 @@ class ElectricalSystemModelTest {
     }
 
     @Test
+    void attenuated3000VoltSourceStillCannotFeed1500VoltVehicle() {
+        var source = new ElectricalSystemModel.Substation("3000v-source",
+                ElectricalSystemModel.SupplyType.DC, 3000, 0,
+                0.02, 3000, 0, 1.15);
+        var localVoltage = new ElectricalSystemModel.Substation("3000v-source",
+                ElectricalSystemModel.SupplyType.DC, 1500, 0,
+                0.02, 3000, 0, 1.15);
+        var ratedVehicle = new ElectricalSystemModel.VehicleCompatibility(
+                ElectricalSystemModel.SupplyType.DC, 1125, 1875,
+                0, 0, 1200, 1275, 1800);
+
+        // Even if distance attenuation makes the voltage at the train look like
+        // 1500 V, the upstream 3000 V source is outside this vehicle's rating.
+        assertFalse(ElectricalSystemModel.isNominalSupplyCompatible(source, ratedVehicle));
+        assertTrue(ElectricalSystemModel.isNominalSupplyCompatible(localVoltage, ratedVehicle));
+    }
+
+    @Test
     void regenerationCutsOutAtVehicleRatedThresholdBeforeMaximumSupplyVoltage() {
         var supply = new ElectricalSystemModel.Substation("regen-cutout",
                 ElectricalSystemModel.SupplyType.DC, 1800, 0,
