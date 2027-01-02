@@ -16,6 +16,28 @@ final class AutomaticStopTargetReconciliation {
                 && reservedStop < progress - POSITION_EPSILON_METERS;
     }
 
+    /**
+     * A stop point that is not one of the native platform ends or the journey end
+     * may have been supplied by another addon (for example, a platform stop marker).
+     * Such a value must not be replaced by a raw PathData boundary.
+     */
+    static boolean isNativeStoppingTarget(double candidate, List<Double> nativePlatformStops,
+            double journeyEnd) {
+        if (!Double.isFinite(candidate)) return false;
+        if (Double.isFinite(journeyEnd)
+                && Math.abs(candidate - journeyEnd) <= POSITION_EPSILON_METERS) {
+            return true;
+        }
+        if (nativePlatformStops == null) return false;
+        for (Double stop : nativePlatformStops) {
+            if (stop != null && Double.isFinite(stop)
+                    && Math.abs(candidate - stop) <= POSITION_EPSILON_METERS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static double nextForwardStop(boolean manual, double progress, double computedStop,
             List<Double> futureStops, double journeyEnd) {
         if (manual || !Double.isFinite(progress) || !Double.isFinite(computedStop)
