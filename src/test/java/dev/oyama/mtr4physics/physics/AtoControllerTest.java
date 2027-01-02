@@ -102,10 +102,10 @@ class AtoControllerTest {
 
     @Test void strongerBrakeAppliesImmediately() {
         AtoController.State state = new AtoController.State();
-        int first = AtoController.selectNotch(state, 10.3, 10.0, 100,
+        int first = AtoController.selectNotch(state, 10.0, -1.0, 100,
                 1.0, 1.0, false, 1000);
         assertTrue(first < 0);
-        int stronger = AtoController.selectNotch(state, 20.0, 10.0, 100,
+        int stronger = AtoController.selectNotch(state, 20.0, -1.0, 100,
                 1.0, 1.0, false, 50);
         assertTrue(stronger < first);
     }
