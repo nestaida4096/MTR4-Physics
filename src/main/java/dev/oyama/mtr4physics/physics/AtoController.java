@@ -17,7 +17,6 @@ public final class AtoController {
     private static final double SPEED_LIMIT_RELEASE_MARGIN_MPS = 0.15;
     private static final int STATION_STOP_BRAKE_NOTCH = -5;
     private static final double B5_SERVICE_DECELERATION_FRACTION = 5.0 / 7.0;
-    private static final double STOP_APPROACH_DECEL_FRACTION = 0.90;
     private static final double MAX_FINITE_STOP_DISTANCE_M = 10_000_000.0;
     private static final long MIN_NOTCH_HOLD_MILLIS = 500;
     private static final long MIN_BRAKE_HOLD_MILLIS = 700;
@@ -81,11 +80,23 @@ public final class AtoController {
                                   double stoppingDistanceM, double maximumAccelerationMps2,
                                   double maximumServiceDecelerationMps2, boolean delayed,
                                   long elapsedMillis) {
+        return selectNotchWithB5Deceleration(state, speedMps, targetSpeedMps,
+                stoppingDistanceM, maximumAccelerationMps2, maximumServiceDecelerationMps2,
+                maximumServiceDecelerationMps2 * B5_SERVICE_DECELERATION_FRACTION,
+                delayed, elapsedMillis);
+    }
+
+    /** Selects the same ATO notch using the current net B5 deceleration estimate. */
+    public static int selectNotchWithB5Deceleration(State state, double speedMps,
+            double targetSpeedMps, double stoppingDistanceM, double maximumAccelerationMps2,
+            double maximumServiceDecelerationMps2, double b5DecelerationMps2,
+            boolean delayed, long elapsedMillis) {
         if (state == null || !finiteNonNegative(speedMps)
                 || !Double.isFinite(targetSpeedMps)
                 || !Double.isFinite(stoppingDistanceM)
                 || !finiteNonNegative(maximumAccelerationMps2)
                 || !finiteNonNegative(maximumServiceDecelerationMps2)
+                || !finiteNonNegative(b5DecelerationMps2)
                 || elapsedMillis < 0) {
             throw new IllegalArgumentException("Invalid ATO controller input");
         }
@@ -113,18 +124,17 @@ public final class AtoController {
             // changes speedTarget to its negative stop sentinel. This prevents a
             // positive line-speed target from making ATO continue accelerating into
             // a station stop envelope.
-            double requiredStopDeceleration = stoppingDistanceM > 0.01
-                    && stoppingDistanceM < MAX_FINITE_STOP_DISTANCE_M
-                    ? speedMps * speedMps / (2.0 * stoppingDistanceM) : 0.0;
-            // One B5 service-brake application is sized against available service
-            // deceleration. Engage slightly before its ideal stopping distance to
-            // absorb tick scheduling and MTR/client-server state-sync latency.
-            double b5ServiceDeceleration = maximumServiceDecelerationMps2
-                    * B5_SERVICE_DECELERATION_FRACTION;
+            // Use the net B5 deceleration expected on this gradient, refined
+            // from the preceding B5 application. The distance envelope includes a
+            // bounded fraction of one simulation tick rather than a broad fixed
+            // deceleration percentage.
+            double requiredStoppingDistance = stoppingDistanceM < MAX_FINITE_STOP_DISTANCE_M
+                    ? B5StoppingEnvelope.requiredStoppingDistanceMeters(
+                            speedMps, b5DecelerationMps2, elapsedMillis)
+                    : 0.0;
             boolean distanceRequiresStopBrake = speedMps > 0.02
-                    && b5ServiceDeceleration > 0.0
-                    && requiredStopDeceleration >= b5ServiceDeceleration
-                            * STOP_APPROACH_DECEL_FRACTION;
+                    && requiredStoppingDistance > 0
+                    && stoppingDistanceM <= requiredStoppingDistance;
 
             // Once MTR requests a stop, or the stopping-distance envelope requires
             // one, keep the service brake engaged until the train is effectively
