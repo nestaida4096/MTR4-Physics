@@ -84,6 +84,14 @@ class AtoControllerTest {
     }
 
     @Test
+    void stationB5StopTakesPriorityOverLineSpeedB7Recovery() {
+        AtoController.State state = new AtoController.State();
+        int braking = AtoController.selectNotchWithB5Deceleration(
+                state, 35.0, 30.0, 850.0, 1.0, 1.0, 5.0 / 7.0, false, 100);
+        assertEquals(-5, braking);
+    }
+
+    @Test
     void b5EnvelopeAccountsForOneDiscreteControlCycle() {
         AtoController.State state = new AtoController.State();
         int beforeEnvelope = AtoController.selectNotchWithB5Deceleration(
