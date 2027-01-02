@@ -144,20 +144,17 @@ public abstract class VehiclePhysicsMixin {
         // The Mod owns automatic station dwell, door commands and departure.
         // MTR's native signal/vehicle occupancy calculation is still called from
         // the stopped-state controller before it grants dispatch.
-        if (VehiclePhysicsRuntime.handleAutomaticStopped(
-                this, millisElapsed, vehiclePositions, currentIndex)) {
-            // The Mod may have dispatched the vehicle during this stopped tick.
-            // Capture the post-controller state so an adapter failure cannot roll
-            // the successful departure back to the pre-dispatch stop position.
-            try {
-                mtr4physics$speedAtStart = findField(getClass(), "speed").getDouble(this);
-                mtr4physics$railProgressAtStart = findField(getClass(), "railProgress").getDouble(this);
-            } catch (ReflectiveOperationException ignored) {
-                mtr4physics$speedAtStart = 0;
-                mtr4physics$railProgressAtStart = 0;
+        int automaticStopResult = VehiclePhysicsRuntime.handleAutomaticStopped(
+                this, millisElapsed, vehiclePositions, currentIndex);
+        if (automaticStopResult > 0) {
+            // Result 1 is an ordinary dwell/signal-wait tick: keep stopped-state
+            // telemetry and pneumatic simulation updated. Result 2 is the dispatch
+            // tick itself; leave lastObservedSpeed at zero so the next moving tick
+            // detects the departure transition on both logical sides.
+            if (automaticStopResult == 1) {
+                VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
+                        mtr4physics$railProgressAtStart, millisElapsed);
             }
-            VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
-                    mtr4physics$railProgressAtStart, millisElapsed);
             ci.cancel();
         }
     }
