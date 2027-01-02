@@ -33,9 +33,42 @@ class VehicleStateApiTest {
         VehicleStateApi.remove(vehicleId);
     }
 
+    @Test
+    void staleRemoteTelemetryIsReportedAsUnavailable() {
+        long vehicleId = Long.MIN_VALUE + 4567;
+        var stale = new VehicleStateApi.Snapshot(vehicleId,
+                System.currentTimeMillis() - 10_000, 1500,
+                List.of(10.0), 480, 820, 210);
+        VehicleStateApi.receiveRemote(stale);
+
+        assertTrue(VehicleStateApi.getState(vehicleId, 0).isEmpty());
+        assertTrue(VehicleStateApi.getContactLineVoltageV(vehicleId).isEmpty());
+        assertTrue(VehicleStateApi.getMotorCurrentA(vehicleId, 0).isEmpty());
+        assertTrue(VehicleStateApi.getBrakePipePressureKpa(vehicleId).isEmpty());
+        assertTrue(VehicleStateApi.getMainReservoirPressureKpa(vehicleId).isEmpty());
+        assertTrue(VehicleStateApi.getBrakeCylinderPressureKpa(vehicleId).isEmpty());
+        VehicleStateApi.remove(vehicleId);
+    }
+
+    @Test
+    void olderRemoteSnapshotsCannotReplaceNewerSamples() {
+        long vehicleId = Long.MIN_VALUE + 9876;
+        long now = System.currentTimeMillis();
+        var newer = new VehicleStateApi.Snapshot(vehicleId, now, 1500,
+                List.of(20.0), 470, 810, 230);
+        var older = new VehicleStateApi.Snapshot(vehicleId, now - 100, 750,
+                List.of(5.0), 500, 850, 0);
+        VehicleStateApi.receiveRemote(newer);
+        VehicleStateApi.receiveRemote(older);
+
+        assertEquals(1500, VehicleStateApi.getContactLineVoltageV(vehicleId).orElseThrow());
+        assertEquals(20.0, VehicleStateApi.getMotorCurrentA(vehicleId, 0).orElseThrow());
+        VehicleStateApi.remove(vehicleId);
+    }
+
     @Test void acceptsRemoteSnapshotsForClientScripts() {
         long vehicleId = Long.MIN_VALUE + 12345;
-        var snapshot = new VehicleStateApi.Snapshot(vehicleId, 123456L, 750,
+        var snapshot = new VehicleStateApi.Snapshot(vehicleId, System.currentTimeMillis(), 750,
                 List.of(3.25, -1.5), 500, 840, 180);
         VehicleStateApi.receiveRemote(snapshot);
         assertEquals(vehicleId, VehicleStateApi.getState(vehicleId, 1).orElseThrow().vehicleId());
