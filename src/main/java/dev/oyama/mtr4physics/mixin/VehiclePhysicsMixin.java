@@ -116,9 +116,11 @@ public abstract class VehiclePhysicsMixin {
             return 0;
         }
         if (!mtr4physics$physicsAppliedBeforeProgress && !VehiclePhysicsRuntime.isManual(vehicle)) {
-            VehiclePhysicsRuntime.applyBeforeProgress(vehicle, mtr4physics$speedAtStart,
-                    mtr4physics$railProgressAtStart, mtr4physics$elapsedMillis);
+            boolean progressHandled = VehiclePhysicsRuntime.applyBeforeProgress(vehicle,
+                    mtr4physics$speedAtStart, mtr4physics$railProgressAtStart,
+                    mtr4physics$elapsedMillis);
             mtr4physics$physicsAppliedBeforeProgress = true;
+            if (progressHandled) return 0.0;
             try {
                 return findField(vehicle.getClass(), "speed").getDouble(vehicle);
             } catch (ReflectiveOperationException ignored) {
@@ -128,7 +130,7 @@ public abstract class VehiclePhysicsMixin {
         return mtrSpeed;
     }
 
-    @Inject(method = "simulateStopped", at = @At("HEAD"), remap = false)
+    @Inject(method = "simulateStopped", at = @At("HEAD"), cancellable = true, remap = false)
     private void mtr4physics$captureStoppedMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                                     int currentIndex, CallbackInfo ci) {
         try {
@@ -137,6 +139,16 @@ public abstract class VehiclePhysicsMixin {
         } catch (ReflectiveOperationException ignored) {
             mtr4physics$speedAtStart = 0;
             mtr4physics$railProgressAtStart = 0;
+        }
+
+        // The Mod owns automatic station dwell, door commands and departure.
+        // MTR's native signal/vehicle occupancy calculation is still called from
+        // the stopped-state controller before it grants dispatch.
+        if (VehiclePhysicsRuntime.handleAutomaticStopped(
+                this, millisElapsed, vehiclePositions, currentIndex)) {
+            VehiclePhysicsRuntime.apply(this, mtr4physics$speedAtStart,
+                    mtr4physics$railProgressAtStart, millisElapsed);
+            ci.cancel();
         }
     }
 
