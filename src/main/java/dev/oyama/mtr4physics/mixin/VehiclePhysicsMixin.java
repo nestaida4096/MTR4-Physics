@@ -51,6 +51,12 @@ public abstract class VehiclePhysicsMixin {
         VehiclePhysicsRuntime.normalizeStationStopPosition(this);
     }
 
+    @Inject(method = "startUp", at = @At("RETURN"), remap = false)
+    private void mtr4physics$resetAutomaticStateAfterMtrStartUp(
+            long newDepartureIndex, long newSidingDepartureTime, CallbackInfo ci) {
+        VehiclePhysicsRuntime.resetAutomaticStateAfterMtrStartUp(this);
+    }
+
     @Inject(method = "simulateMoving", at = @At("HEAD"), remap = false)
     private void mtr4physics$captureMovement(long millisElapsed, @Coerce Object vehiclePositions,
                                              int currentIndex, CallbackInfo ci) {
