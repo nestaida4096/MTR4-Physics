@@ -479,8 +479,12 @@ public final class VehiclePhysicsRuntime {
             // MTR's native -8 EB remains authoritative and manual driving is unchanged.
             if (!manual && powerLevel > -8 && !preserveMtrMovementState) {
                 double maxAcceleration = Math.max(0, mtrAcceleration * 1_000_000.0);
-                double maxDeceleration = Math.max(0,
+                double mtrMaximumDeceleration = Math.max(0,
                         ((Number) invoke(extra, "getDeceleration")).doubleValue() * 1_000_000.0);
+                double physicalMaximumDeceleration = BrakeModel.brakingDecelerationMps2(
+                        configured, BrakeModel.Calibration.provisionalDefault());
+                double maxDeceleration = AtoController.conservativeServiceDeceleration(
+                        mtrMaximumDeceleration, physicalMaximumDeceleration);
                 boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0
                         || clientside && powerLevel >= 6;
                 int selectedNotch = AtoController.selectNotch(runtimeState.atoState,
