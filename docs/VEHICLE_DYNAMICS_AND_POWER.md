@@ -42,13 +42,13 @@ The section solver aggregates traction demand and regenerative injection. Regene
 
 The substation output voltage and a train's rated voltage are separate settings.
 
-Each active MTR vehicle ID requires an explicit electrical compatibility profile. A missing profile fails closed: the train receives no traction supply. A profile is not inferred from the attached substation or from a siding-level setting, because that would let the supply define the train's rating.
+Each powered car's stable MTR vehicle definition ID (the resource-pack ID returned by `VehicleCar.getVehicleId()`) requires an explicit electrical compatibility profile. The editor obtains this ID from the currently selected Siding car; users do not enter an ID in the Siding physics settings, and the profile is stored globally by vehicle definition rather than by siding. The transient runtime vehicle instance ID is retained only for live demand, state and telemetry, and is never used as a profile key. If a consist contains multiple powered vehicle definitions, every distinct powered definition needs a profile. Their compatible voltage/frequency ranges are intersected and the strictest auxiliary, traction and regeneration thresholds are applied to the consist. A missing profile or incompatible set of profiles fails closed: the train receives no traction supply. A profile is not inferred from the attached substation or from a siding-level setting, because that would let the supply define the train's rating.
 
 The profile specifies DC/AC type, allowed voltage range, AC frequency range, SIV minimum voltage, traction minimum voltage and regenerative cut-out voltage. Traction and auxiliary availability require the actual position-adjusted line voltage to be within the profile's allowed range.
 
 For example, a 1500 V train profile will reject a 5 V supply as undervoltage and a 3000 V line as overvoltage. Regeneration is separately inhibited when the vehicle's configured cut-out voltage is reached. The regeneration cut-out latch remains active until the vehicle has stopped.
 
-A per-vehicle profile is configured from the vehicle compatibility screen, using the detected MTR vehicle ID. Changing the substation's nominal voltage does not modify the vehicle's rated voltage.
+A per-definition profile is configured from the vehicle compatibility screen, which automatically selects the MTR resource-pack ID for the Siding car being edited. Changing the substation's nominal voltage does not modify the vehicle's rated voltage.
 
 ## Braking and pneumatic transition
 
