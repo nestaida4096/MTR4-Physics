@@ -289,8 +289,7 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
     }
 
     public static void updateElectrical(long sidingId,
-            ElectricalSystemModel.Substation substation,
-            ElectricalSystemModel.VehicleCompatibility compatibility) {
+            ElectricalSystemModel.Substation substation) {
         if (!ClientPlayNetworking.canSend(PhysicsNetworking.ELECTRICAL_UPDATE)) {
             MTR4Physics.LOGGER.warn("Server does not support electrical settings synchronization");
             return;
@@ -305,13 +304,6 @@ public final class MTR4PhysicsClient implements ClientModInitializer {
         buf.writeDouble(substation.currentLimitA());
         buf.writeDouble(substation.regenerativeAbsorptionKw());
         buf.writeDouble(substation.maximumVoltageMultiplier());
-        buf.writeDouble(compatibility.minimumVoltageV());
-        buf.writeDouble(compatibility.maximumVoltageV());
-        buf.writeDouble(compatibility.minimumAcFrequencyHz());
-        buf.writeDouble(compatibility.maximumAcFrequencyHz());
-        buf.writeDouble(compatibility.sivMinimumVoltageV());
-        buf.writeDouble(compatibility.tractionMinimumVoltageV());
-        buf.writeDouble(compatibility.regenerationCutoutVoltageV());
         ClientPlayNetworking.send(PhysicsNetworking.ELECTRICAL_UPDATE, buf);
     }
 
