@@ -108,32 +108,30 @@ public abstract class VehiclePhysicsMixin {
     @Redirect(
             method = "simulateMoving",
             at = @At(value = "FIELD",
-                    target = "Lorg/mtr/core/data/Vehicle;speed:D",
-                    opcode = Opcodes.GETFIELD,
-                    ordinal = 14),
+                    target = "Lorg/mtr/core/data/Vehicle;railProgress:D",
+                    opcode = Opcodes.PUTFIELD,
+                    ordinal = 0),
             remap = false,
             require = 1
     )
-    private double mtr4physics$applyAutomaticPhysicsBeforeProgress(@Coerce Object vehicle) {
-        double mtrSpeed;
-        try {
-            mtrSpeed = findField(vehicle.getClass(), "speed").getDouble(vehicle);
-        } catch (ReflectiveOperationException exception) {
-            return 0;
-        }
+    private void mtr4physics$applyAutomaticPhysicsAtProgressWrite(
+            @Coerce Object vehicle, double mtrRailProgress) {
         if (!mtr4physics$physicsAppliedBeforeProgress && !VehiclePhysicsRuntime.isManual(vehicle)) {
             boolean progressHandled = VehiclePhysicsRuntime.applyBeforeProgress(vehicle,
                     mtr4physics$speedAtStart, mtr4physics$railProgressAtStart,
                     mtr4physics$elapsedMillis);
             mtr4physics$physicsAppliedBeforeProgress = true;
-            if (progressHandled) return 0.0;
-            try {
-                return findField(vehicle.getClass(), "speed").getDouble(vehicle);
-            } catch (ReflectiveOperationException ignored) {
-                return mtrSpeed;
+            if (progressHandled) {
+                // applyBeforeProgress wrote the trapezoid-integrated coordinate.
+                // Cancel MTR PUTFIELD so its stale pre-hook value cannot overwrite it.
+                return;
             }
         }
-        return mtrSpeed;
+        try {
+            findField(vehicle.getClass(), "railProgress").setDouble(vehicle, mtrRailProgress);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Could not write MTR railProgress", exception);
+        }
     }
 
     @Inject(method = "simulateStopped", at = @At("HEAD"), cancellable = true, remap = false)
