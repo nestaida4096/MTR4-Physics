@@ -32,7 +32,7 @@ class BrakeTransitionModelTest {
         BrakeTransitionModel.advance(state, 1, false, 0.4, 0.4);
         var restored = BrakeTransitionModel.advance(state, 1, true, 0.4, 0.05);
         assertEquals(1.0, restored.totalBrakeFraction(), 1.0e-9);
-        assertEquals(0.65, restored.regenerativeFraction(), 1.0e-9);
-        assertEquals(0.35, restored.pneumaticFraction(), 1.0e-9);
+        assertEquals(0.85, restored.regenerativeFraction(), 1.0e-9);
+        assertEquals(0.15, restored.pneumaticFraction(), 1.0e-9);
     }
 }
