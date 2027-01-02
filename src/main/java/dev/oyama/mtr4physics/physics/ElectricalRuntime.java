@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ElectricalRuntime {
     private static final long STALE_AFTER_MS = 2_000;
     private static final Map<String, Map<String, ElectricalSystemModel.VehicleDemand>> LIVE = new ConcurrentHashMap<>();
-    private static final Map<String, String> COMPATIBILITY_IDS = new ConcurrentHashMap<>();
+    private static final Map<String, ElectricalSystemModel.VehicleCompatibility> VEHICLE_COMPATIBILITIES = new ConcurrentHashMap<>();
     private static final Map<String, String> VEHICLE_SECTIONS = new ConcurrentHashMap<>();
     private static final Map<String, ElectricalSystemModel.Substation> VEHICLE_SUPPLIES = new ConcurrentHashMap<>();
     private static final Map<String, Long> LAST_SEEN = new ConcurrentHashMap<>();
@@ -55,26 +55,25 @@ public final class ElectricalRuntime {
             String compatibilityId, String fallbackCompatibilityId, double tractionKw,
             double regenerativeKw, ElectricalSystemModel.Substation suppliedSubstation,
             double vehicleSpeedMps) {
-        if (vehicleId == null || sectionId == null || compatibilityId == null) return unavailable();
+        ElectricalSystemModel.VehicleCompatibility compatibility = compatibilityId == null ? null
+                : WorldPhysicsSettingsManager.getVehicleCompatibility().get(compatibilityId);
+        return updateWithCompatibility(vehicleId, sectionId, compatibility, tractionKw,
+                regenerativeKw, suppliedSubstation, vehicleSpeedMps);
+    }
+
+    /** Queue a demand with compatibility resolved from stable powered MTR vehicle definitions. */
+    public static ElectricalSystemModel.VehicleState updateWithCompatibility(
+            String vehicleId, String sectionId,
+            ElectricalSystemModel.VehicleCompatibility compatibility,
+            double tractionKw, double regenerativeKw,
+            ElectricalSystemModel.Substation suppliedSubstation, double vehicleSpeedMps) {
+        if (vehicleId == null || vehicleId.isBlank() || sectionId == null || sectionId.isBlank()) return unavailable();
         var substation = suppliedSubstation;
         if (substation == null) substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
         if (substation != null && !substation.internalSourceEnabled())
             substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
-        Map<String, ElectricalSystemModel.VehicleCompatibility> configuredCompatibility =
-                WorldPhysicsSettingsManager.getVehicleCompatibility();
-        // The electrical rating belongs to the actual MTR vehicle ID. A siding
-        // may contain trains with different nominal voltages, so a siding-level
-        // fallback can incorrectly authorize an incompatible train.
-        String selectedCompatibilityId = compatibilityId;
-        var compatibility = configuredCompatibility.get(selectedCompatibilityId);
-        if (substation == null) {
-            setUnavailable(vehicleId);
-            return unavailable();
-        }
-        // A vehicle must have an explicit rated-voltage profile. Deriving its
-        // rating from the connected substation would make a 5 V supply or a
-        // 3000 V line appear valid for an unrelated 1500 V vehicle.
-        if (compatibility == null) {
+        if (substation == null || compatibility == null
+                || !ElectricalSystemModel.isNominalSupplyCompatible(substation, compatibility)) {
             setUnavailable(vehicleId);
             return unavailable();
         }
@@ -85,9 +84,9 @@ public final class ElectricalRuntime {
             if (previous != null) previous.remove(vehicleId);
         }
         VEHICLE_SUPPLIES.put(vehicleId, substation);
+        VEHICLE_COMPATIBILITIES.put(vehicleId, compatibility);
         VEHICLE_SPEEDS.put(vehicleId, Double.isFinite(vehicleSpeedMps) ? Math.max(0, vehicleSpeedMps) : 0);
         LAST_SEEN.put(vehicleId, System.currentTimeMillis());
-        COMPATIBILITY_IDS.put(vehicleId, selectedCompatibilityId);
         Map<String, ElectricalSystemModel.VehicleDemand> demands =
                 LIVE.computeIfAbsent(sectionId, ignored -> new ConcurrentHashMap<>());
         demands.put(vehicleId, new ElectricalSystemModel.VehicleDemand(vehicleId,
@@ -103,7 +102,6 @@ public final class ElectricalRuntime {
         });
 
         var substations = WorldPhysicsSettingsManager.getSubstations();
-        var compatibilities = WorldPhysicsSettingsManager.getVehicleCompatibility();
         for (String sectionId : LIVE.keySet().stream().sorted().toList()) {
             var substation = substations.get(sectionId);
             if (substation == null) {
@@ -122,8 +120,7 @@ public final class ElectricalRuntime {
             var section = ElectricalSystemModel.solve(substation, new ArrayList<>(demands));
             SECTIONS.put(sectionId, section);
             for (var demand : demands) {
-                String compatibilityId = COMPATIBILITY_IDS.get(demand.vehicleId());
-                var compatibility = compatibilities.get(compatibilityId);
+                var compatibility = VEHICLE_COMPATIBILITIES.get(demand.vehicleId());
                 if (compatibility == null) {
                     STATES.put(demand.vehicleId(), unavailable());
                     continue;
@@ -186,7 +183,7 @@ public final class ElectricalRuntime {
         TELEMETRY.remove(vehicleId);
         VehicleTelemetryApi.remove(vehicleId);
         VehicleStateApi.remove(vehicleId);
-        COMPATIBILITY_IDS.remove(vehicleId);
+        VEHICLE_COMPATIBILITIES.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
         VEHICLE_SUPPLIES.remove(vehicleId);
         VEHICLE_SPEEDS.remove(vehicleId);
@@ -197,7 +194,7 @@ public final class ElectricalRuntime {
     /** Mark a configured vehicle electrically dead while retaining that state for client lighting. */
     public static void setUnavailable(String vehicleId) {
         LIVE.values().forEach(section -> section.remove(vehicleId));
-        COMPATIBILITY_IDS.remove(vehicleId);
+        VEHICLE_COMPATIBILITIES.remove(vehicleId);
         VEHICLE_SECTIONS.remove(vehicleId);
         VEHICLE_SUPPLIES.remove(vehicleId);
         VEHICLE_SPEEDS.remove(vehicleId);
@@ -235,7 +232,7 @@ public final class ElectricalRuntime {
     public static void clear() {
         LIVE.clear();
         STATES.clear();
-        COMPATIBILITY_IDS.clear();
+        VEHICLE_COMPATIBILITIES.clear();
         VEHICLE_SECTIONS.clear();
         LAST_SEEN.clear();
         VEHICLE_SPEEDS.clear();
