@@ -55,8 +55,11 @@ public final class BrakeTransitionModel {
         double pneumatic;
         double regenerative;
         if (regenerationAvailable) {
-            pneumatic = 0.35;
-            regenerative = 0.65;
+            // Regeneration carries most of the service-brake demand. The air brake
+            // remains lightly applied for blending and rises to full pressure if
+            // electrical braking becomes unavailable.
+            pneumatic = 0.15;
+            regenerative = 0.85;
         } else {
             pneumatic = Math.min(1.0, state.pneumaticBuildElapsedSeconds / pneumaticBuildSeconds);
             regenerative = 0;
