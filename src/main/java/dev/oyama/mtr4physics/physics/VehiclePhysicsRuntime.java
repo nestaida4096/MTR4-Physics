@@ -257,6 +257,209 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    /**
+     * Owns the automatic stopped-state lifecycle: station dwell, doors, track
+     * clearance and dispatch. Manual operation and client simulation remain on
+     * MTR's native path.
+     *
+     * @return true when the Mod fully handled this stopped tick and MTR's
+     *         simulateStopped implementation must be cancelled.
+     */
+    public static boolean handleAutomaticStopped(Object vehicle, long elapsedMillis,
+            Object vehiclePositions, int currentIndex) {
+        try {
+            if (elapsedMillis < 0 || Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                    || Boolean.TRUE.equals(invoke(vehicle, "isCurrentlyManual"))) {
+                return false;
+            }
+
+            Object extra = read(vehicle, "vehicleExtraData");
+            Object pathObject = read(extra, "immutablePath");
+            if (!(pathObject instanceof List<?> path) || path.isEmpty()
+                    || currentIndex < 0 || currentIndex >= path.size()) {
+                return false;
+            }
+
+            double progress = ((Number) read(vehicle, "railProgress")).doubleValue();
+            double speedMps = Math.abs(((Number) read(vehicle, "speed")).doubleValue()) * 1000.0;
+            if (!Double.isFinite(progress) || speedMps > 0.05) return false;
+
+            Object currentPath = path.get(currentIndex);
+            double currentStart = ((Number) invoke(currentPath, "getStartDistance")).doubleValue();
+            boolean atNode = Math.abs(progress - currentStart)
+                    <= AutomaticStationControl.STOP_POSITION_EPSILON_METERS;
+            Object previousPath = atNode && currentIndex > 0 ? path.get(currentIndex - 1) : null;
+            boolean stationStop = previousPath != null
+                    && ((Number) invoke(previousPath, "getDwellTime")).longValue() > 0;
+            long totalDwellMillis = stationStop
+                    ? ((Number) invoke(previousPath, "getDwellTime")).longValue() : 0;
+            long elapsedDwellMillis = ((Number) read(vehicle, "elapsedDwellTime")).longValue();
+
+            RuntimeState runtimeState = stateFor(runtimeStateKey(
+                    false, Long.toString(((Number) read(vehicle, "id")).longValue())));
+            boolean newStopSession = !runtimeState.stopSessionInitialized
+                    || runtimeState.stoppedPathIndex != currentIndex
+                    || Math.abs(runtimeState.stoppedProgressM - progress)
+                            > AutomaticStationControl.STOP_POSITION_EPSILON_METERS;
+            if (newStopSession) {
+                runtimeState.stopSessionInitialized = true;
+                runtimeState.stoppedPathIndex = currentIndex;
+                runtimeState.stoppedProgressM = progress;
+                runtimeState.stationStop = stationStop;
+                runtimeState.doorOpenRequested = false;
+                runtimeState.doorCloseRemainingMillis = 0;
+                runtimeState.atoState.resetForStop();
+                runtimeState.lastObservedSpeedMps = 0;
+            }
+
+            // Keep the exact route coordinate as the stopped baseline. MTR's
+            // path/occupancy calculations continue to use its own PathData.
+            invokeWithCompatibleArguments(extra, "setStoppingPoint", progress);
+            write(vehicle, "stoppingCooldown", 0L);
+
+            boolean doorsOpen = ((Number) invoke(extra, "getDoorMultiplier")).intValue() > 0;
+            boolean justClosedDoors = false;
+            long doorCloseTime = AutomaticStationControl.doorCloseTimeMillis(totalDwellMillis);
+
+            if (stationStop) {
+                if (AutomaticStationControl.shouldOpenDoors(
+                        elapsedDwellMillis, totalDwellMillis)) {
+                    if (!doorsOpen) invokeWithCompatibleArguments(extra, "openDoors");
+                    doorsOpen = true;
+                    runtimeState.doorOpenRequested = true;
+                    runtimeState.doorCloseRemainingMillis = 0;
+                    setLastMovementTime(vehicle);
+                } else if (AutomaticStationControl.shouldCloseDoors(
+                        elapsedDwellMillis, totalDwellMillis) && doorsOpen) {
+                    invokeWithCompatibleArguments(extra, "closeDoors");
+                    doorsOpen = false;
+                    runtimeState.doorOpenRequested = false;
+                    runtimeState.doorCloseRemainingMillis =
+                            AutomaticStationControl.DOOR_MOVE_TIME_MILLIS
+                                    + AutomaticStationControl.DOOR_OPEN_DELAY_MILLIS;
+                    justClosedDoors = true;
+                }
+
+                // Match MTR's dwell clock, including bounded schedule recovery.
+                long deviationAdjustment = stationDwellDeviationAdjustment(
+                        vehicle, elapsedDwellMillis, doorCloseTime, elapsedMillis);
+                long nextElapsedDwell = Math.min(totalDwellMillis,
+                        Math.max(0, elapsedDwellMillis + elapsedMillis + deviationAdjustment));
+                write(vehicle, "elapsedDwellTime", nextElapsedDwell);
+                elapsedDwellMillis = nextElapsedDwell;
+                if (doorsOpen || elapsedDwellMillis < doorCloseTime) {
+                    setLastMovementTime(vehicle);
+                }
+            } else if (doorsOpen) {
+                // A non-platform signal stop must not leave a previous station's
+                // door command open.
+                invokeWithCompatibleArguments(extra, "closeDoors");
+                doorsOpen = false;
+                runtimeState.doorOpenRequested = false;
+                runtimeState.doorCloseRemainingMillis =
+                        AutomaticStationControl.DOOR_MOVE_TIME_MILLIS
+                                + AutomaticStationControl.DOOR_OPEN_DELAY_MILLIS;
+                justClosedDoors = true;
+            }
+
+            runtimeState.doorCloseRemainingMillis =
+                    AutomaticStationControl.advanceDoorCloseTimer(
+                            runtimeState.doorCloseRemainingMillis, elapsedMillis, justClosedDoors);
+
+            int nextIndex = currentIndex;
+            double departureProgress = progress;
+            boolean reverseAtDeparture = false;
+            if (atNode && currentIndex < path.size()) {
+                nextIndex = ((Number) invoke(extra, "getRepeatIndex2")).intValue() > 0
+                        && currentIndex >= ((Number) invoke(extra, "getRepeatIndex2")).intValue()
+                        ? ((Number) invoke(extra, "getRepeatIndex1")).intValue()
+                        : currentIndex;
+                if (nextIndex < 0 || nextIndex >= path.size()) return false;
+                Object nextPath = path.get(nextIndex);
+                reverseAtDeparture = previousPath != null
+                        && Boolean.TRUE.equals(invokeWithCompatibleArguments(
+                                previousPath, "isOppositeRail", nextPath));
+                departureProgress = ((Number) invoke(nextPath, "getStartDistance")).doubleValue()
+                        + (reverseAtDeparture
+                                ? ((Number) invoke(extra, "getTotalVehicleLength")).doubleValue() : 0);
+            }
+
+            double blockedDistance = ((Number) invokeWithCompatibleArguments(
+                    vehicle, "railBlockedDistance", currentIndex, departureProgress,
+                    0.0, vehiclePositions, true, false)).doubleValue();
+            boolean trackClear = blockedDistance < 0;
+            boolean canDepart = AutomaticStationControl.canDepart(
+                    stationStop, elapsedDwellMillis, totalDwellMillis,
+                    runtimeState.doorCloseRemainingMillis, doorsOpen, trackClear);
+            if (!canDepart) return true;
+
+            // Dispatch is now entirely owned by this Mod. Do not call MTR startUp:
+            // its tiny fixed seed speed was below the physics departure detector's
+            // transition threshold and could be reset to zero on the next tick.
+            invokeWithCompatibleArguments(extra, "closeDoors");
+            write(vehicle, "doorCooldown", 0L);
+            write(vehicle, "railProgress", departureProgress);
+            if (reverseAtDeparture) {
+                write(vehicle, "reversed", !Boolean.TRUE.equals(read(vehicle, "reversed")));
+            }
+            double initialSpeedMPerMs =
+                    AutomaticStationControl.INITIAL_DEPARTURE_SPEED_MPS / 1000.0;
+            write(vehicle, "speed", initialSpeedMPerMs);
+            write(vehicle, "elapsedDwellTime", 0L);
+            write(vehicle, "atoOverride", false);
+            setLastMovementTime(vehicle);
+            invokeWithCompatibleArguments(extra, "setPowerLevel", 0);
+            invokeWithCompatibleArguments(extra, "setSpeedTarget", initialSpeedMPerMs);
+            invokeWithCompatibleArguments(vehicle, "setNextStoppingIndex");
+            invokeWithCompatibleArguments(vehicle, "updateDeviation");
+
+            runtimeState.atoState.resetForStop();
+            runtimeState.lastObservedSpeedMps = 0;
+            runtimeState.previousSpeedMps = 0;
+            runtimeState.stopSessionInitialized = false;
+            runtimeState.stoppedPathIndex = -1;
+            runtimeState.stationStop = false;
+            runtimeState.doorOpenRequested = false;
+            runtimeState.doorCloseRemainingMillis = 0;
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            // Fall back to MTR's native stopped lifecycle if any pinned member
+            // is unavailable. The caller only cancels after a complete handling.
+            return false;
+        }
+    }
+
+    private static long stationDwellDeviationAdjustment(Object vehicle, long elapsedDwellMillis,
+            long doorCloseTimeMillis, long elapsedMillis) {
+        try {
+            Object siding = read(vehicle, "siding");
+            if (siding == null || elapsedDwellMillis < AutomaticStationControl.DOOR_CLOSE_SETTLE_MILLIS
+                    || elapsedDwellMillis >= doorCloseTimeMillis) return 0;
+            long deviation = ((Number) read(vehicle, "deviation")).longValue();
+            if (deviation > 0) {
+                int percentage = ((Number) invoke(siding, "getDelayedVehicleReduceDwellTimePercentage")).intValue();
+                long adjustment = Math.min(deviation,
+                        (doorCloseTimeMillis - elapsedDwellMillis) * percentage / 100);
+                write(vehicle, "deviation", 0L);
+                return adjustment;
+            }
+            if (deviation < 0 && Boolean.TRUE.equals(invoke(siding, "getEarlyVehicleIncreaseDwellTime"))) {
+                long adjustment = Math.max(deviation, -elapsedMillis);
+                write(vehicle, "deviation", deviation - adjustment);
+                return adjustment;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Optional schedule-dwell refinement; the base dwell remains correct.
+        }
+        return 0;
+    }
+
+    private static void setLastMovementTime(Object vehicle) throws ReflectiveOperationException {
+        Object data = read(vehicle, "data");
+        long currentMillis = ((Number) invoke(data, "getCurrentMillis")).longValue();
+        write(vehicle, "lastMovementMillis", currentMillis);
+    }
+
     public static boolean isManual(Object vehicle) {
         try {
             Object extra = read(vehicle, "vehicleExtraData");
@@ -1236,6 +1439,44 @@ public final class VehiclePhysicsRuntime {
 
     private static void write(Object target, String name, Object value) throws ReflectiveOperationException {
         findField(target.getClass(), name).set(target, value);
+    }
+
+    private static Object invokeWithCompatibleArguments(Object target, String name, Object... args)
+            throws ReflectiveOperationException {
+        Class<?> current = target.getClass();
+        while (current != null) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!method.getName().equals(name) || method.getParameterCount() != args.length) continue;
+                Class<?>[] parameterTypes = method.getParameterTypes();
+                boolean matches = true;
+                for (int i = 0; i < parameterTypes.length; i++) {
+                    if (!isCompatibleArgument(parameterTypes[i], args[i])) {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches) {
+                    method.setAccessible(true);
+                    return method.invoke(target, args);
+                }
+            }
+            current = current.getSuperclass();
+        }
+        throw new NoSuchMethodException(target.getClass().getName() + "." + name
+                + " with " + args.length + " arguments");
+    }
+
+    private static boolean isCompatibleArgument(Class<?> parameterType, Object argument) {
+        if (argument == null) return !parameterType.isPrimitive();
+        if (!parameterType.isPrimitive()) return parameterType.isAssignableFrom(argument.getClass());
+        return parameterType == boolean.class && argument instanceof Boolean
+                || parameterType == int.class && argument instanceof Integer
+                || parameterType == long.class && argument instanceof Long
+                || parameterType == double.class && argument instanceof Double
+                || parameterType == float.class && argument instanceof Float
+                || parameterType == short.class && argument instanceof Short
+                || parameterType == byte.class && argument instanceof Byte
+                || parameterType == char.class && argument instanceof Character;
     }
 
     private static Object invoke(Object target, String name) throws ReflectiveOperationException {
