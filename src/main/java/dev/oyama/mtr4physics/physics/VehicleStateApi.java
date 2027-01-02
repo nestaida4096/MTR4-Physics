@@ -149,13 +149,10 @@ public final class VehicleStateApi {
 
     static void receiveRemote(Snapshot snapshot, long receivedAtMillis) {
         if (snapshot == null || receivedAtMillis < 0) return;
-        LATEST.compute(snapshot.vehicleId(), (id, current) -> {
-            if (current == null || snapshot.sampleTimeMillis() >= current.sampleTimeMillis()) {
-                REMOTE_RECEIVED_AT.put(snapshot.vehicleId(), receivedAtMillis);
-                return snapshot;
-            }
-            return current;
-        });
+        // Network packets arrive in reliable send order. A server clock correction
+        // must not prevent newer state packets from replacing the cached snapshot.
+        LATEST.put(snapshot.vehicleId(), snapshot);
+        REMOTE_RECEIVED_AT.put(snapshot.vehicleId(), receivedAtMillis);
     }
 
     private static boolean isFresh(Snapshot snapshot) {
