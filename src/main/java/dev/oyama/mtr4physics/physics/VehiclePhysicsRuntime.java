@@ -426,6 +426,10 @@ public final class VehiclePhysicsRuntime {
                     runtimeVehicleId, clientside ? "client" : "server", sidingId, powerLevel,
                     configured.size(), railProgress, speedAtStartMPerMs);
             if (configured.isEmpty()) {
+                // Keep the transition detector synchronized even when this consist
+                // has no physics profile yet; otherwise every later moving tick can
+                // be mistaken for the first departure tick.
+                runtimeState.previousSpeedMps = Math.max(0.0, speedAfterMtr * 1000.0);
                 electricalDiagnostic(runtimeVehicleId,
                         "Vehicle electrical trace rejected: vehicle={} reason=NO_CAR_PHYSICS_PROFILE siding={}",
                         runtimeVehicleId, sidingId);
@@ -853,6 +857,10 @@ public final class VehiclePhysicsRuntime {
                         compressorPosition[0], compressorPosition[1], compressorPosition[2],
                         jointPositions, bogiePositions);
             }
+            // Persist the result of this tick. Without this assignment,
+            // previousSpeedMps remains zero and every moving tick after door close
+            // is mistaken for the first departure tick, repeatedly resetting ATO.
+            runtimeState.previousSpeedMps = Math.max(0.0, appliedMps);
         } catch (ReflectiveOperationException | RuntimeException exception) {
             if (WARNED.add(vehicle.getClass())) {
                 MTR4Physics.LOGGER.error("MTR vehicle physics adapter could not read or update the pinned Vehicle runtime; physics is disabled for this runtime class", exception);
