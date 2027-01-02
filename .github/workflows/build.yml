@@ -31,6 +31,19 @@ jobs:
           gradle-version: 8.14
       - name: Run unit tests and build
         run: gradle test build generatePhysicsSounds --no-daemon
+      - name: Name artifacts with version and base commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^modVersion=//p' gradle.properties | head -n 1)"
+          test -n "$VERSION"
+          JAR="build/libs/MTR4-Physics-${VERSION}.jar"
+          SOURCES="build/libs/MTR4-Physics-${VERSION}-sources.jar"
+          test -f "$JAR"
+          mv "$JAR" "build/libs/MTR4-Physics-${VERSION}-${GITHUB_SHA}.jar"
+          if [ -f "$SOURCES" ]; then
+            mv "$SOURCES" "build/libs/MTR4-Physics-${VERSION}-${GITHUB_SHA}-sources.jar"
+          fi
       - name: Inspect pinned MTR API surface
         if: always()
         shell: bash
