@@ -16,6 +16,16 @@ final class AutomaticStopAlignment {
      * approach speed rather than entering simulateStopped outside the station/block target.
      * MTR's minimum approach-speed floor must never accelerate a train that is braking.
      */
+    /**
+     * Detect the first moving update on either logical side. The client receives
+     * the already-started MTR speed in a vehicle snapshot, so it cannot detect this
+     * transition from its local speed-at-method-entry alone.
+     */
+    static boolean isStartingFromStop(double previousPhysicalSpeedMps, double speedAfterMtrMps) {
+        return Double.isFinite(previousPhysicalSpeedMps) && previousPhysicalSpeedMps <= 0.02
+                && Double.isFinite(speedAfterMtrMps) && speedAfterMtrMps > 0.02;
+    }
+
     static double retainApproachSpeed(boolean manual, boolean preserveMtrMovementState,
             double targetSpeedMps, double candidateSpeedMps, double mtrSpeedMps,
             double speedAtStartMps, double stoppingDistanceM, double toleranceMeters) {
