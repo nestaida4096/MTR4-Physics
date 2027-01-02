@@ -20,6 +20,19 @@ class AutomaticStopTargetReconciliationTest {
     }
 
     @Test
+    void recognizesOnlyNativePlatformEndsAndJourneyEndAsNativeTargets() {
+        List<Double> nativeStops = List.of(120.0, 240.0);
+        assertTrue(AutomaticStopTargetReconciliation.isNativeStoppingTarget(
+                120.0, nativeStops, 400.0));
+        assertTrue(AutomaticStopTargetReconciliation.isNativeStoppingTarget(
+                400.0, nativeStops, 400.0));
+        assertFalse(AutomaticStopTargetReconciliation.isNativeStoppingTarget(
+                180.0, nativeStops, 400.0));
+        assertFalse(AutomaticStopTargetReconciliation.isNativeStoppingTarget(
+                Double.NaN, nativeStops, 400.0));
+    }
+
+    @Test
     void selectsNearestFuturePlatformWhenMtrReturnsPastStopPoint() {
         assertEquals(220.0,
                 AutomaticStopTargetReconciliation.nextForwardStop(
