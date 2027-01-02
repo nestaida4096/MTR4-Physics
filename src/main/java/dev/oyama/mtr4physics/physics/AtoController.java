@@ -104,67 +104,58 @@ public final class AtoController {
         final double speedError = targetSpeedMps >= 0 ? targetSpeedMps - speedMps : Double.NaN;
         final int requested;
 
-        // A speed-limit violation is handled with B7, not by rewriting the
-        // vehicle's speed to the limit. Retain B7 until a small underspeed margin
-        // is reached so floating-point noise cannot repeatedly release/reapply it.
-        // A zero target means a full stop, not a zero-speed line limit.
-        // Transfer from overspeed recovery to the station/stop brake latch.
-        boolean speedLimitBrakeRequired = targetSpeedMps > 0.02
-                && (speedMps > targetSpeedMps + SPEED_LIMIT_BRAKE_MARGIN_MPS
-                || state.speedLimitBrakeLatched
-                && speedMps > targetSpeedMps - SPEED_LIMIT_RELEASE_MARGIN_MPS);
-        if (speedLimitBrakeRequired) {
-            state.speedLimitBrakeLatched = true;
+        // Derive the station stop envelope before ordinary overspeed recovery.
+        // Once the B5 distance envelope has engaged, it has priority over B7 line-
+        // speed recovery and remains a single fixed service-brake application.
+        double requiredStoppingDistance = stoppingDistanceM < MAX_FINITE_STOP_DISTANCE_M
+                ? B5StoppingEnvelope.requiredStoppingDistanceMeters(
+                        speedMps, b5DecelerationMps2, elapsedMillis)
+                : 0.0;
+        boolean distanceRequiresStopBrake = speedMps > 0.02
+                && requiredStoppingDistance > 0
+                && stoppingDistanceM <= requiredStoppingDistance;
+        if ((targetSpeedMps <= 0.02 || distanceRequiresStopBrake) && speedMps > 0.02) {
+            state.stopBrakeLatched = true;
+        }
+        if (speedMps <= 0.02) {
             state.stopBrakeLatched = false;
-            requested = -7;
-        } else {
+        }
+
+        if (state.stopBrakeLatched && speedMps > 0.02) {
             state.speedLimitBrakeLatched = false;
-
-            // Start braking from the actual remaining distance, even before MTR
-            // changes speedTarget to its negative stop sentinel. This prevents a
-            // positive line-speed target from making ATO continue accelerating into
-            // a station stop envelope.
-            // Use the net B5 deceleration expected on this gradient, refined
-            // from the preceding B5 application. The distance envelope includes a
-            // bounded fraction of one simulation tick rather than a broad fixed
-            // deceleration percentage.
-            double requiredStoppingDistance = stoppingDistanceM < MAX_FINITE_STOP_DISTANCE_M
-                    ? B5StoppingEnvelope.requiredStoppingDistanceMeters(
-                            speedMps, b5DecelerationMps2, elapsedMillis)
-                    : 0.0;
-            boolean distanceRequiresStopBrake = speedMps > 0.02
-                    && requiredStoppingDistance > 0
-                    && stoppingDistanceM <= requiredStoppingDistance;
-
-            // Once MTR requests a stop, or the stopping-distance envelope requires
-            // one, keep the service brake engaged until the train is effectively
-            // stopped. A momentary positive target refresh must not release it.
-            if ((targetSpeedMps <= 0.02 || distanceRequiresStopBrake) && speedMps > 0.02) {
-                state.stopBrakeLatched = true;
-            }
-            if (speedMps <= 0.02) {
-                state.stopBrakeLatched = false;
-            }
-
-            if (state.stopBrakeLatched && speedMps > 0.02) {
-                requested = STATION_STOP_BRAKE_NOTCH;
-            } else if (targetSpeedMps <= 0.02 && speedMps <= 0.02) {
-                requested = 0;
-            } else if (speedError < -BRAKE_ENTER_ERROR_MPS
-                    || state.lastNotch < 0 && speedError < BRAKE_RELEASE_ERROR_MPS) {
-                double required = Math.max(0.12, Math.min(maximumServiceDecelerationMps2,
-                        Math.max(0.0, -speedError) * 0.65));
-                requested = -brakeNotch(required, maximumServiceDecelerationMps2);
-            } else if (speedError > TRACTION_ENTER_ERROR_MPS) {
-                int maximumNotch = delayed ? 7 : 5;
-                double normalized = Math.min(1.0, speedError / (delayed ? 2.4 : 2.0));
-                requested = Math.max(1, Math.min(maximumNotch,
-                        (int) Math.ceil(normalized * maximumNotch)));
-            } else if (speedError < TRACTION_EXIT_ERROR_MPS && state.lastNotch > 0
-                    && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
-                requested = state.lastNotch;
+            requested = STATION_STOP_BRAKE_NOTCH;
+        } else {
+            // A speed-limit violation outside the station stop envelope is handled
+            // with B7, not by rewriting speed to the limit. Retain B7 until a small
+            // underspeed margin is reached to prevent notch chatter.
+            boolean speedLimitBrakeRequired = targetSpeedMps > 0.02
+                    && (speedMps > targetSpeedMps + SPEED_LIMIT_BRAKE_MARGIN_MPS
+                    || state.speedLimitBrakeLatched
+                    && speedMps > targetSpeedMps - SPEED_LIMIT_RELEASE_MARGIN_MPS);
+            if (speedLimitBrakeRequired) {
+                state.speedLimitBrakeLatched = true;
+                requested = -7;
             } else {
-                requested = 0;
+                state.speedLimitBrakeLatched = false;
+
+                if (targetSpeedMps <= 0.02 && speedMps <= 0.02) {
+                    requested = 0;
+                } else if (speedError < -BRAKE_ENTER_ERROR_MPS
+                        || state.lastNotch < 0 && speedError < BRAKE_RELEASE_ERROR_MPS) {
+                    double required = Math.max(0.12, Math.min(maximumServiceDecelerationMps2,
+                            Math.max(0.0, -speedError) * 0.65));
+                    requested = -brakeNotch(required, maximumServiceDecelerationMps2);
+                } else if (speedError > TRACTION_ENTER_ERROR_MPS) {
+                    int maximumNotch = delayed ? 7 : 5;
+                    double normalized = Math.min(1.0, speedError / (delayed ? 2.4 : 2.0));
+                    requested = Math.max(1, Math.min(maximumNotch,
+                            (int) Math.ceil(normalized * maximumNotch)));
+                } else if (speedError < TRACTION_EXIT_ERROR_MPS && state.lastNotch > 0
+                        && state.notchHoldMillis < MIN_NOTCH_HOLD_MILLIS) {
+                    requested = state.lastNotch;
+                } else {
+                    requested = 0;
+                }
             }
         }
 
