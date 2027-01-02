@@ -6,19 +6,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BrakeTransitionModelTest {
     @Test
-    void regenerationCutoutCausesTemporaryBrakeForceDipThenAirBrakeRecovers() {
+    void pneumaticPressureRisesMonotonicallyWhenRegenerationCutsOut() {
         BrakeTransitionModel.State state = new BrakeTransitionModel.State();
         var normal = BrakeTransitionModel.advance(state, 1, true, 0.4, 0.05);
         assertEquals(1.0, normal.totalBrakeFraction(), 1.0e-9);
+        assertEquals(0.15, normal.pneumaticFraction(), 1.0e-9);
 
         var cutout = BrakeTransitionModel.advance(state, 1, false, 0.4, 0.05);
         assertTrue(cutout.transitioning());
         assertEquals(0.0, cutout.regenerativeFraction(), 1.0e-9);
-        assertEquals(0.125, cutout.pneumaticFraction(), 1.0e-9);
-        assertTrue(cutout.totalBrakeFraction() < normal.totalBrakeFraction());
+        assertEquals(0.15, cutout.pneumaticFraction(), 1.0e-9);
+        assertEquals(normal.totalBrakeFraction(), cutout.totalBrakeFraction(), 1.0e-9);
 
         var midway = BrakeTransitionModel.advance(state, 1, false, 0.4, 0.15);
-        assertEquals(0.5, midway.totalBrakeFraction(), 1.0e-9);
+        assertEquals(0.525, midway.totalBrakeFraction(), 1.0e-9);
         assertTrue(midway.transitioning());
 
         var recovered = BrakeTransitionModel.advance(state, 1, false, 0.4, 0.2);
