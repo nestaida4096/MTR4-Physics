@@ -39,7 +39,7 @@ class VehicleStateApiTest {
         var stale = new VehicleStateApi.Snapshot(vehicleId,
                 System.currentTimeMillis() - 10_000, 1500,
                 List.of(10.0), 480, 820, 210);
-        VehicleStateApi.receiveRemote(stale);
+        VehicleStateApi.receiveRemote(stale, System.currentTimeMillis() - 10_000);
 
         assertTrue(VehicleStateApi.getState(vehicleId, 0).isEmpty());
         assertTrue(VehicleStateApi.getContactLineVoltageV(vehicleId).isEmpty());
