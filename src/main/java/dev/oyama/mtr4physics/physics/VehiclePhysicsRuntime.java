@@ -274,15 +274,16 @@ public final class VehiclePhysicsRuntime {
         applyInternal(vehicle, speedAtStartMPerMs, railProgressAtStart, elapsedMillis, false);
     }
 
-    /** Applies automatic physics immediately before MTR integrates railProgress from speed. */
-    public static void applyBeforeProgress(Object vehicle, double speedAtStartMPerMs,
-                                           double railProgressAtStart, long elapsedMillis) {
-        applyInternal(vehicle, speedAtStartMPerMs, railProgressAtStart, elapsedMillis, true);
+    /** Applies automatic physics and owns progress integration before MTR's progress update. */
+    public static boolean applyBeforeProgress(Object vehicle, double speedAtStartMPerMs,
+                                              double railProgressAtStart, long elapsedMillis) {
+        return applyInternal(vehicle, speedAtStartMPerMs, railProgressAtStart, elapsedMillis, true);
     }
 
-    private static void applyInternal(Object vehicle, double speedAtStartMPerMs,
-                                      double railProgressAtStart, long elapsedMillis,
-                                      boolean integrateProgressInMtr) {
+    private static boolean applyInternal(Object vehicle, double speedAtStartMPerMs,
+                                         double railProgressAtStart, long elapsedMillis,
+                                         boolean integrateProgressInMtr) {
+        boolean progressIntegratedByMod = false;
         String entryVehicleId = "UNKNOWN";
         try {
             entryVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
@@ -298,7 +299,7 @@ public final class VehiclePhysicsRuntime {
                 electricalDiagnostic(entryVehicleId,
                         "Vehicle physics apply skipped: vehicle={} reason=NON_POSITIVE_ELAPSED elapsedMs={}",
                         entryVehicleId, elapsedMillis);
-                return;
+                return false;
             }
             Object extra = entryExtra;
             long sidingId = ((Number) invoke(extra, "getSidingId")).longValue();
@@ -353,7 +354,7 @@ public final class VehiclePhysicsRuntime {
                     VehicleStateApi.publishPosition(vehicleId, safeDimension(vehicle),
                             position[0], position[1], position[2]);
                 }
-                return;
+                return false;
             }
 
             boolean manual = clientside
@@ -382,6 +383,9 @@ public final class VehiclePhysicsRuntime {
             double targetSpeedMps = ((Number) invoke(extra, "getSpeedTarget")).doubleValue() * 1000.0;
             double mtrStoppingPoint = ((Number) invoke(extra, "getStoppingPoint")).doubleValue();
             double stoppingDistanceM = mtrStoppingPoint - railProgress;
+            double grade = estimateGradeSlope(vehicle, railProgressAtStart, 4.0);
+            double gradeAcceleration = GradeModel.accelerationAlongTrackMps2(grade);
+            double rollingDeceleration = 9.80665 * 0.0025;
 
             // Run the same ATO decision on both logical sides so client prediction
             // does not keep applying a stale MTR notch while the server's notch
@@ -396,12 +400,20 @@ public final class VehiclePhysicsRuntime {
                         configured, BrakeModel.Calibration.provisionalDefault());
                 double maxDeceleration = AtoController.conservativeServiceDeceleration(
                         mtrMaximumDeceleration, physicalMaximumDeceleration);
+                double theoreticalB5Deceleration = B5StoppingEnvelope.netB5Deceleration(
+                        maxDeceleration, gradeAcceleration, rollingDeceleration);
+                double b5Deceleration = runtimeState.observedB5DecelerationMps2 > 0
+                        ? Math.min(theoreticalB5Deceleration,
+                                runtimeState.observedB5DecelerationMps2)
+                        : theoreticalB5Deceleration;
                 boolean delayed = optionalNumber(vehicle, "deviation", 0) > 0
                         || clientside && powerLevel >= 6;
-                int selectedNotch = AtoController.selectNotch(runtimeState.atoState,
+                int selectedNotch = AtoController.selectNotchWithB5Deceleration(
+                        runtimeState.atoState,
                         Math.max(0, speedAtStartMPerMs * 1000.0),
                         targetSpeedMps, stoppingDistanceM,
-                        maxAcceleration, maxDeceleration, delayed, elapsedMillis);
+                        maxAcceleration, maxDeceleration, b5Deceleration,
+                        delayed, elapsedMillis);
                 if (!clientside) {
                     invoke(extra, "setPowerLevel", int.class, selectedNotch);
                 }
@@ -582,7 +594,6 @@ public final class VehiclePhysicsRuntime {
 
             double accelerationLimit = powerLevel > 0
                     ? Math.max(0, mtrAcceleration * 1_000_000.0 * tractionScale) : 0;
-            double grade = estimateGradeSlope(vehicle, railProgressAtStart, 4.0);
             double acceleration = TrainPhysics.accelerationWithGradeAndNotches(
                     effective, speedMps, 1.0, 1.0, grade, accelerationLimit,
                     BrakeModel.Calibration.provisionalDefault()) - regenerativeDeceleration;
@@ -590,6 +601,16 @@ public final class VehiclePhysicsRuntime {
             // Keep the integration interval; jerk limiting is intentionally disabled
             // on both sides while client/server synchronization is being isolated.
             double dt = elapsedMillis / 1000.0;
+            if (!manual && powerLevel == -5 && speedMps > 0.5) {
+                double maximumNetB5 = B5StoppingEnvelope.netB5Deceleration(
+                        Math.max(0, BrakeModel.brakingDecelerationMps2(
+                                configured, BrakeModel.Calibration.provisionalDefault())),
+                        gradeAcceleration, rollingDeceleration);
+                runtimeState.observedB5DecelerationMps2 =
+                        B5StoppingEnvelope.updateObservedDeceleration(
+                                runtimeState.observedB5DecelerationMps2,
+                                -acceleration, maximumNetB5);
+            }
             double candidateMps = Math.max(0, speedMps + acceleration * dt);
 
             // Hard server-side interlock: with a positive power command but no
@@ -638,22 +659,24 @@ public final class VehiclePhysicsRuntime {
             double appliedMps = preserveMtrMovementState
                     ? Math.max(0, speedAfterMtr * 1000.0)
                     : stoppedEarlyAtMtrTarget ? 0 : candidateMps;
-            if (integrateProgressInMtr && !manual && Double.isFinite(stoppingDistanceM)) {
-                // MTR integrates railProgress immediately after this hook. Limit the
-                // custom speed to the remaining distance so that the same tick cannot
-                // overshoot its stop coordinate and then snap the whole consist back.
-                appliedMps = MtrProgressIntegration.limitSpeedToStopPoint(
-                        appliedMps, stoppingDistanceM, elapsedMillis);
-            }
             double appliedMPerMs = appliedMps / 1000.0;
             double finalRailProgress;
             if (integrateProgressInMtr && !manual) {
-                // Apply speed before MTR executes railProgress += speed * elapsed.
-                // The predicted coordinate is used only for telemetry/audio positions;
-                // MTR remains the only writer of the actual route coordinate.
+                // The Mixin suppresses MTR's following speed * elapsed progress
+                // update. This Mod writes the trapezoid-integrated position here.
                 write(vehicle, "speed", appliedMPerMs);
-                finalRailProgress = predictMtrProgress(
-                        extra, railProgress, appliedMps, elapsedMillis, mtrStoppingPoint);
+                if (preserveMtrMovementState && !startedThisTick) {
+                    finalRailProgress = railProgress;
+                } else if (stoppedEarlyAtMtrTarget && Double.isFinite(mtrStoppingPoint)
+                        && mtrStoppingPoint >= railProgress) {
+                    finalRailProgress = mtrStoppingPoint;
+                } else {
+                    finalRailProgress = MtrProgressIntegration.nextProgressTrapezoidal(
+                            railProgress, Math.max(0, speedAtStartMPerMs * 1000.0),
+                            appliedMps, elapsedMillis, mtrStoppingPoint);
+                }
+                write(vehicle, "railProgress", finalRailProgress);
+                progressIntegratedByMod = true;
             } else if (preserveMtrMovementState) {
                 // Keep MTR's exact startup, station-arrival, or stopped/dwell state.
                 // The shared physics integration resumes on the next moving tick.
@@ -769,17 +792,19 @@ public final class VehiclePhysicsRuntime {
                         compressorPosition[0], compressorPosition[1], compressorPosition[2],
                         jointPositions, bogiePositions);
             }
+            return progressIntegratedByMod;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             // If custom physics failed mid-tick, do not leave MTR's unmodelled
             // native acceleration on only one logical side. Automatic movement
             // is rolled back to the captured tick boundary; manual movement is
             // deliberately left untouched.
-            if (!isManual(vehicle)) {
+            boolean automaticMovementRolledBack = !isManual(vehicle);
+            if (automaticMovementRolledBack) {
                 try {
                     double safeSpeed = Double.isFinite(speedAtStartMPerMs)
                             ? Math.max(0, speedAtStartMPerMs) : 0;
                     write(vehicle, "speed", safeSpeed);
-                    if (!integrateProgressInMtr && Double.isFinite(railProgressAtStart)) {
+                    if (Double.isFinite(railProgressAtStart)) {
                         write(vehicle, "railProgress", railProgressAtStart);
                     }
                 } catch (ReflectiveOperationException | RuntimeException rollbackFailure) {
@@ -804,6 +829,7 @@ public final class VehiclePhysicsRuntime {
                         "Vehicle physics apply failed: vehicle={} exception={} message={}",
                         entryVehicleId, exception.getClass().getName(), String.valueOf(exception.getMessage()));
             }
+            return integrateProgressInMtr && automaticMovementRolledBack;
         }
     }
 
@@ -1323,6 +1349,13 @@ public final class VehiclePhysicsRuntime {
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
         private double lastObservedSpeedMps;
+        private double observedB5DecelerationMps2;
+        private boolean stopSessionInitialized;
+        private double stoppedProgressM;
+        private int stoppedPathIndex = -1;
+        private boolean stationStop;
+        private boolean doorOpenRequested;
+        private long doorCloseRemainingMillis;
         private double previousBrakePressureKpa;
         private double previousMainReservoirPressureKpa = 850.0;
         private double audioBrakePressurePa;
