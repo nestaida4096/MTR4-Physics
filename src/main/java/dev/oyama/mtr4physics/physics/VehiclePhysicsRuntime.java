@@ -105,8 +105,8 @@ public final class VehiclePhysicsRuntime {
             if (!available) {
                 // A failed startup check must not leave an impossible traction
                 // power request registered against the section.
-                ElectricalRuntime.update(vehicleId, supply.sectionId(), vehicleId,
-                        null, 0, 0, supply);
+                ElectricalRuntime.updateWithCompatibility(vehicleId, supply.sectionId(), vehicleCompatibility,
+                        0, 0, supply, 0);
                 ElectricalRuntime.solvePending();
                 state = ElectricalRuntime.state(vehicleId);
                 measured = ElectricalRuntime.telemetry(vehicleId);
@@ -603,8 +603,8 @@ public final class VehiclePhysicsRuntime {
                     // Remove regenerative demand from the shared section immediately
                     // after cut-out so measured motor current also becomes zero.
                     if (supply != null) {
-                        ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                null, 0, 0, supply,
+                        ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
+                                0, 0, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
                         ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
