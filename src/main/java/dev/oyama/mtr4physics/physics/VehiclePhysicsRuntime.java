@@ -765,6 +765,33 @@ public final class VehiclePhysicsRuntime {
                         jointPositions, bogiePositions);
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
+            // If custom physics failed mid-tick, do not leave MTR's unmodelled
+            // native acceleration on only one logical side. Automatic movement
+            // is rolled back to the captured tick boundary; manual movement is
+            // deliberately left untouched.
+            if (!isManual(vehicle)) {
+                try {
+                    double safeSpeed = Double.isFinite(speedAtStartMPerMs)
+                            ? Math.max(0, speedAtStartMPerMs) : 0;
+                    write(vehicle, "speed", safeSpeed);
+                    if (!integrateProgressInMtr && Double.isFinite(railProgressAtStart)) {
+                        write(vehicle, "railProgress", railProgressAtStart);
+                    }
+                } catch (ReflectiveOperationException | RuntimeException rollbackFailure) {
+                    MTR4Physics.LOGGER.error(
+                            "Could not restore automatic vehicle movement after physics adapter failure; vehicle={}",
+                            entryVehicleId, rollbackFailure);
+                }
+            }
+            try {
+                if (!Boolean.TRUE.equals(read(vehicle, "isClientside"))
+                        && !"UNKNOWN".equals(entryVehicleId)) {
+                    VehicleTelemetryApi.markUnavailable(entryVehicleId);
+                    VehicleStateApi.remove(Long.parseLong(entryVehicleId));
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // The original physics failure remains the primary failure.
+            }
             if (WARNED.add(vehicle.getClass())) {
                 MTR4Physics.LOGGER.error("MTR vehicle physics adapter could not read or update the pinned Vehicle runtime; physics is disabled for this runtime class", exception);
             } else {
