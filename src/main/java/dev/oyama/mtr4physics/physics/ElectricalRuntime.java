@@ -72,8 +72,7 @@ public final class ElectricalRuntime {
         if (substation == null) substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
         if (substation != null && !substation.internalSourceEnabled())
             substation = ExternalEnergyAdapterApi.resolve(sectionId).orElse(null);
-        if (substation == null || compatibility == null
-                || !ElectricalSystemModel.isNominalSupplyCompatible(substation, compatibility)) {
+        if (substation == null || compatibility == null) {
             setUnavailable(vehicleId);
             return unavailable();
         }
