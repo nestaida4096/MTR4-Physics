@@ -95,6 +95,30 @@ public final class VehicleTelemetryApi {
         if (storeIfNewer(snapshot, null)) notifyListeners(snapshot);
     }
 
+    /**
+     * Publishes the electrical values produced by the end-of-tick section solve,
+     * preserving the most recently simulated pneumatic pressures. The client then
+     * receives the same traction factor that the server will use on the next tick.
+     */
+    static void publishSolvedElectrical(String vehicleId, double voltageV, double currentA,
+            ElectricalSystemModel.VehicleState state) {
+        if (vehicleId == null || vehicleId.isBlank() || state == null) return;
+        Snapshot previous = LATEST.get(vehicleId);
+        double brakePipe = previous == null ? 0 : previous.brakePipePressureKpa();
+        double reservoir = previous == null ? 0 : previous.mainReservoirPressureKpa();
+        double cylinder = previous == null ? 0 : previous.brakeCylinderPressureKpa();
+        boolean pneumaticAvailable = previous != null && previous.pneumaticDataAvailable();
+        boolean electricalAvailable = Double.isFinite(voltageV) && voltageV >= 0
+                && Double.isFinite(currentA);
+        double safeVoltage = electricalAvailable ? voltageV : 0;
+        double safeCurrent = electricalAvailable ? currentA : 0;
+        publish(new Snapshot(vehicleId, System.currentTimeMillis(),
+                safeVoltage, safeCurrent, brakePipe, reservoir, cylinder,
+                state.sivAvailable(), state.tractionAvailable(),
+                state.regenerativeBrakingAvailable(), electricalAvailable,
+                pneumaticAvailable, state.tractionPowerFactor()));
+    }
+
     /** Accepts an authoritative server snapshot on the client side. */
     public static void receiveRemote(Snapshot snapshot) {
         receiveRemote(snapshot, System.currentTimeMillis());
