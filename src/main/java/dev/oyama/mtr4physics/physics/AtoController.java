@@ -14,6 +14,8 @@ public final class AtoController {
     private static final double BRAKE_RELEASE_ERROR_MPS = 0.12;
     private static final double SPEED_LIMIT_BRAKE_MARGIN_MPS = 0.10;
     private static final double SPEED_LIMIT_RELEASE_MARGIN_MPS = 0.15;
+    private static final double STOP_APPROACH_DECEL_FRACTION = 0.50;
+    private static final double MAX_FINITE_STOP_DISTANCE_M = 10_000_000.0;
     private static final long MIN_NOTCH_HOLD_MILLIS = 500;
     private static final long MIN_BRAKE_HOLD_MILLIS = 700;
     private static final long BRAKE_STEP_INTERVAL_MILLIS = 250;
@@ -91,10 +93,22 @@ public final class AtoController {
         } else {
             state.speedLimitBrakeLatched = false;
 
-            // Once MTR requests a stop, keep the service brake engaged until the
-            // train is effectively stopped. A momentary target-speed update must
-            // not alternate B7 and N while approaching a station.
-            if (targetSpeedMps <= 0.02 && speedMps > 0.02) {
+            // Start braking from the actual remaining distance, even before MTR
+            // changes speedTarget to its negative stop sentinel. This prevents a
+            // positive line-speed target from making ATO continue accelerating into
+            // a station stop envelope.
+            double requiredStopDeceleration = stoppingDistanceM > 0.01
+                    && stoppingDistanceM < MAX_FINITE_STOP_DISTANCE_M
+                    ? speedMps * speedMps / (2.0 * stoppingDistanceM) : 0.0;
+            boolean distanceRequiresStopBrake = speedMps > 0.02
+                    && maximumServiceDecelerationMps2 > 0.0
+                    && requiredStopDeceleration >= maximumServiceDecelerationMps2
+                            * STOP_APPROACH_DECEL_FRACTION;
+
+            // Once MTR requests a stop, or the stopping-distance envelope requires
+            // one, keep the service brake engaged until the train is effectively
+            // stopped. A momentary positive target refresh must not release it.
+            if ((targetSpeedMps <= 0.02 || distanceRequiresStopBrake) && speedMps > 0.02) {
                 state.stopBrakeLatched = true;
             }
             if (speedMps <= 0.02) {
