@@ -218,6 +218,11 @@ public final class ElectricalRuntime {
         return STATES.getOrDefault(vehicleId, unavailable());
     }
 
+    /** True after this vehicle has a completed section solve or an explicit unavailable result. */
+    public static boolean hasSolvedState(String vehicleId) {
+        return vehicleId != null && STATES.containsKey(vehicleId);
+    }
+
     public static int liveDemandCount() {
         return LIVE.values().stream().mapToInt(Map::size).sum();
     }
