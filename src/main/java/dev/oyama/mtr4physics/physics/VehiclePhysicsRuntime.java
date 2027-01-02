@@ -74,7 +74,7 @@ public final class VehiclePhysicsRuntime {
                 return false;
             }
             ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
-                    WorldPhysicsSettingsManager.getVehicleCompatibility().get(vehicleId);
+                    resolveVehicleCompatibility(extra, cars);
             ElectricalSystemModel.Substation supply = attenuatedSupply(
                     substation, vehicle, progress, vehicleCompatibility);
             if (supply == null) {
@@ -88,8 +88,8 @@ public final class VehiclePhysicsRuntime {
             double notchScale = Math.min(1.4, powerLevel / 5.0);
             double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
                     .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * notchScale).sum();
-            ElectricalRuntime.update(vehicleId, supply.sectionId(), vehicleId,
-                    null, requestedKw, 0, supply);
+            ElectricalRuntime.updateWithCompatibility(vehicleId, supply.sectionId(), vehicleCompatibility,
+                    requestedKw, 0, supply, 0);
             ElectricalRuntime.solvePending();
             ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
             ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
@@ -543,7 +543,7 @@ public final class VehiclePhysicsRuntime {
                                 * MotorControlModel.tractionFactor(car, tractionScaleForDemand,
                                         tractionSpeedMps)).sum() : 0;
                 ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
-                        WorldPhysicsSettingsManager.getVehicleCompatibility().get(runtimeVehicleId);
+                        resolveVehicleCompatibility(extra, configured);
                 ElectricalSystemModel.Substation supply = null;
                 if (sectionId != null) {
                     supply = attenuatedSupply(nearby, vehicle, railProgress, vehicleCompatibility);
@@ -555,8 +555,8 @@ public final class VehiclePhysicsRuntime {
                         // solved state. Resolve this vehicle's demand before evaluating
                         // traction; otherwise the first positive-notch tick always sees
                         // the default unavailable state and can remain inhibited.
-                        ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                null, tractionKw, regenerativeKw, supply,
+                        ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
+                                tractionKw, regenerativeKw, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
                         ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
@@ -587,8 +587,8 @@ public final class VehiclePhysicsRuntime {
                         // Do not leave a large, physically impossible traction load
                         // on a low-voltage or over-voltage-incompatible section.
                         if (supply != null) {
-                            ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                    null, 0, 0, supply,
+                            ElectricalRuntime.updateWithCompatibility(runtimeVehicleId, sectionId, vehicleCompatibility,
+                                    0, 0, supply,
                                     Math.max(0, speedAtStartMPerMs * 1000.0));
                             ElectricalRuntime.solvePending();
                             electricalState = ElectricalRuntime.state(runtimeVehicleId);
@@ -928,6 +928,38 @@ public final class VehiclePhysicsRuntime {
                     .map(s -> Map.entry(s, Math.hypot(x - s.blockX(), z - s.blockZ())))
                     .min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
         } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+    }
+
+    /**
+     * Resolve the stable resource-pack IDs for powered cars in the MTR consist.
+     * The runtime vehicle ID is intentionally not used as an electrical profile key.
+     */
+    private static ElectricalSystemModel.VehicleCompatibility resolveVehicleCompatibility(
+            Object vehicleExtraData, List<CarPhysicsConfig> configuredCars) {
+        try {
+            Object value = read(vehicleExtraData, "immutableVehicleCars");
+            if (!(value instanceof List<?> vehicleCars) || vehicleCars.size() != configuredCars.size()) {
+                return null;
+            }
+
+            Map<String, ElectricalSystemModel.VehicleCompatibility> configuredProfiles =
+                    WorldPhysicsSettingsManager.getVehicleCompatibility();
+            java.util.Set<String> seenModelIds = new java.util.LinkedHashSet<>();
+            List<ElectricalSystemModel.VehicleCompatibility> profiles = new ArrayList<>();
+            for (int i = 0; i < configuredCars.size(); i++) {
+                if (!configuredCars.get(i).motorized()) continue;
+                Object modelIdValue = invoke(vehicleCars.get(i), "getVehicleId");
+                if (!(modelIdValue instanceof String modelId) || modelId.isBlank()) return null;
+                if (!seenModelIds.add(modelId)) continue;
+
+                ElectricalSystemModel.VehicleCompatibility profile = configuredProfiles.get(modelId);
+                if (profile == null) return null;
+                profiles.add(profile);
+            }
+            return ElectricalSystemModel.combineVehicleCompatibility(profiles).orElse(null);
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            return null;
+        }
     }
 
     private static ElectricalSystemModel.Substation attenuatedSupply(
