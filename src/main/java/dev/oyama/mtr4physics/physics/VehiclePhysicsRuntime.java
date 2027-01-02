@@ -600,7 +600,7 @@ public final class VehiclePhysicsRuntime {
                 if (clientside) {
                     supplied = electricalState != null && electricalState.tractionAvailable();
                 } else {
-                    ElectricalSystemModel.ElectricalTelemetry measured = ElectricalRuntime.telemetry(runtimeVehicleId);
+                    ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(runtimeVehicleId);
                     supplied = electricalState != null && electricalState.tractionAvailable()
                             && (!electricalStateKnown || measured.available() && measured.voltageV() > 1.0);
                 }
