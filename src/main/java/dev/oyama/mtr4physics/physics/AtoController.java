@@ -78,7 +78,9 @@ public final class AtoController {
         // A speed-limit violation is handled with B7, not by rewriting the
         // vehicle's speed to the limit. Retain B7 until a small underspeed margin
         // is reached so floating-point noise cannot repeatedly release/reapply it.
-        boolean speedLimitBrakeRequired = targetSpeedMps >= 0
+        // A zero target means a full stop, not a zero-speed line limit.
+        // Transfer from overspeed recovery to the station/stop brake latch.
+        boolean speedLimitBrakeRequired = targetSpeedMps > 0.02
                 && (speedMps > targetSpeedMps + SPEED_LIMIT_BRAKE_MARGIN_MPS
                 || state.speedLimitBrakeLatched
                 && speedMps > targetSpeedMps - SPEED_LIMIT_RELEASE_MARGIN_MPS);
@@ -92,7 +94,7 @@ public final class AtoController {
             // Once MTR requests a stop, keep the service brake engaged until the
             // train is effectively stopped. A momentary target-speed update must
             // not alternate B7 and N while approaching a station.
-            if (targetSpeedMps < 0 && speedMps > 0.02) {
+            if (targetSpeedMps <= 0.02 && speedMps > 0.02) {
                 state.stopBrakeLatched = true;
             }
             if (speedMps <= 0.02) {
