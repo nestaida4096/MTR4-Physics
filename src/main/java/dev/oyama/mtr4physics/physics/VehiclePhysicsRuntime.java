@@ -86,7 +86,7 @@ public final class VehiclePhysicsRuntime {
             double requestedKw = cars.stream().filter(CarPhysicsConfig::motorized)
                     .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount() * notchScale).sum();
             ElectricalRuntime.update(vehicleId, supply.sectionId(), vehicleId,
-                    Long.toString(sidingId), requestedKw, 0, supply);
+                    null, requestedKw, 0, supply);
             ElectricalRuntime.solvePending();
             ElectricalSystemModel.VehicleState state = ElectricalRuntime.state(vehicleId);
             ElectricalRuntime.ElectricalTelemetry measured = ElectricalRuntime.telemetry(vehicleId);
@@ -100,6 +100,13 @@ public final class VehiclePhysicsRuntime {
                     state.regenerativeBrakingAvailable(), true, false));
             boolean available = state.tractionAvailable() && measured.available() && measured.voltageV() > 1.0;
             if (!available) {
+                // A failed startup check must not leave an impossible traction
+                // power request registered against the section.
+                ElectricalRuntime.update(vehicleId, supply.sectionId(), vehicleId,
+                        null, 0, 0, supply);
+                ElectricalRuntime.solvePending();
+                state = ElectricalRuntime.state(vehicleId);
+                measured = ElectricalRuntime.telemetry(vehicleId);
                 electricalDiagnostic(vehicleId,
                         "Traction startup rejected: vehicle={} reason=ELECTRICAL_EVALUATION_FAILED section={} state={} voltage={}V measuredAvailable={}",
                         vehicleId, supply.sectionId(), state, measured.voltageV(), measured.available());
@@ -544,7 +551,7 @@ public final class VehiclePhysicsRuntime {
                         // traction; otherwise the first positive-notch tick always sees
                         // the default unavailable state and can remain inhibited.
                         ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                Long.toString(sidingId), tractionKw, regenerativeKw, supply,
+                                null, tractionKw, regenerativeKw, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
                         ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
@@ -576,7 +583,7 @@ public final class VehiclePhysicsRuntime {
                         // on a low-voltage or over-voltage-incompatible section.
                         if (supply != null) {
                             ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                    Long.toString(sidingId), 0, 0, supply,
+                                    null, 0, 0, supply,
                                     Math.max(0, speedAtStartMPerMs * 1000.0));
                             ElectricalRuntime.solvePending();
                             electricalState = ElectricalRuntime.state(runtimeVehicleId);
@@ -592,7 +599,7 @@ public final class VehiclePhysicsRuntime {
                     // after cut-out so measured motor current also becomes zero.
                     if (supply != null) {
                         ElectricalRuntime.update(runtimeVehicleId, sectionId, runtimeVehicleId,
-                                Long.toString(sidingId), tractionKw, 0, supply,
+                                null, 0, 0, supply,
                                 Math.max(0, speedAtStartMPerMs * 1000.0));
                         ElectricalRuntime.solvePending();
                         electricalState = ElectricalRuntime.state(runtimeVehicleId);
