@@ -59,6 +59,27 @@ class VehicleTelemetryApiTest {
         VehicleTelemetryApi.remove("train-2");
     }
 
+    @Test
+    void solvedElectricalTelemetryUpdatesElectricalFieldsAndPreservesPneumaticPressure() {
+        VehicleTelemetryApi.publish(new VehicleTelemetryApi.Snapshot("solved-train",
+                System.currentTimeMillis(), 1500, 20, 475, 830, 180,
+                true, true, false));
+        var solved = new ElectricalSystemModel.VehicleState(
+                true, true, true, false, 0.82);
+
+        VehicleTelemetryApi.publishSolvedElectrical("solved-train", 1230, 64, solved);
+
+        var current = VehicleTelemetryApi.getLatest("solved-train").orElseThrow();
+        assertEquals(1230, current.contactLineVoltageV(), 1.0e-9);
+        assertEquals(64, current.motorCurrentA(), 1.0e-9);
+        assertEquals(475, current.brakePipePressureKpa(), 1.0e-9);
+        assertEquals(830, current.mainReservoirPressureKpa(), 1.0e-9);
+        assertEquals(180, current.brakeCylinderPressureKpa(), 1.0e-9);
+        assertEquals(0.82, current.tractionPowerFactor(), 1.0e-9);
+        assertTrue(current.pneumaticDataAvailable());
+        VehicleTelemetryApi.remove("solved-train");
+    }
+
     @Test void rejectsNegativeTelemetry() {
         assertThrows(IllegalArgumentException.class, () ->
                 new VehicleTelemetryApi.Snapshot("train-1", 100,
