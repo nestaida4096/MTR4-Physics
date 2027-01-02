@@ -63,11 +63,11 @@ class AtoControllerTest {
     }
 
     @Test
-    void usesStrongestBrakeCommandWhenNoDecelerationMetadataIsAvailable() {
+    void usesB5StationBrakeWhenDecelerationMetadataIsUnavailable() {
         AtoController.State state = new AtoController.State();
         int braking = AtoController.selectNotch(state, 10.0, -1.0, 20.0,
                 1.0, 0.0, false, 100);
-        assertEquals(-7, braking);
+        assertEquals(-5, braking);
     }
 
     @Test
@@ -76,11 +76,11 @@ class AtoControllerTest {
 
         int braking = AtoController.selectNotch(state, 20.0, 30.0, 300.0,
                 1.0, 1.0, false, 100);
-        assertTrue(braking < 0);
+        assertEquals(-5, braking);
 
         int continued = AtoController.selectNotch(state, 19.0, 30.0, 270.0,
                 1.0, 1.0, false, 100);
-        assertTrue(continued < 0);
+        assertEquals(-5, continued);
     }
 
     @Test
@@ -97,18 +97,18 @@ class AtoControllerTest {
 
         int first = AtoController.selectNotch(state, 15.0, -1.0, 100,
                 1.0, 1.0, false, 100);
-        assertTrue(first < 0);
+        assertEquals(-5, first);
 
         // MTR can briefly refresh the positive speed target while the previous
-        // station stop envelope is still active. The stop-brake latch prevents
-        // a B7 -> N -> B7 cycle during that update.
+        // station stop envelope is still active. The stop-brake latch keeps the
+        // same single B5 command through the arrival phase.
         int refreshed = AtoController.selectNotch(state, 14.5, 20.0, 80,
                 1.0, 1.0, false, 100);
         int approach = AtoController.selectNotch(state, 12.0, 20.0, 60,
                 1.0, 1.0, false, 100);
 
-        assertTrue(refreshed < 0);
-        assertTrue(approach < 0);
+        assertEquals(-5, refreshed);
+        assertEquals(-5, approach);
     }
 
     @Test
@@ -122,17 +122,29 @@ class AtoControllerTest {
         assertEquals(0, stopped);
     }
 
+    @Test
+    void stationBrakeStartsAtTheB5StoppingEnvelope() {
+        AtoController.State state = new AtoController.State();
+        int beforeEnvelope = AtoController.selectNotch(state, 20.0, 30.0, 320.0,
+                1.0, 1.0, false, 100);
+        assertTrue(beforeEnvelope > 0);
+
+        int atEnvelope = AtoController.selectNotch(state, 20.0, 30.0, 300.0,
+                1.0, 1.0, false, 100);
+        assertEquals(-5, atEnvelope);
+    }
+
     @Test void normalOperationNeverUsesP6OrP7() {
         AtoController.State state = new AtoController.State();
         int notch = AtoController.selectNotch(state, 1.0, 10.0, 100,
                 1.0, 1.0, false, 1000);
         assertTrue(notch <= 5);
     }
-    @Test void canUseB6AndB7ButNeverEmergency() {
+    @Test void stationStopUsesB5AndNeverEmergency() {
         AtoController.State state = new AtoController.State();
         int notch = AtoController.selectNotch(state, 30.0, 0.0, 10,
                 1.0, 1.0, false, 1000);
-        assertTrue(notch <= -1 && notch >= -7);
+        assertEquals(-5, notch);
     }
     @Test void noP5NeutralChatterInsideDeadband() {
         AtoController.State state = new AtoController.State();
@@ -158,21 +170,21 @@ class AtoControllerTest {
         assertEquals(0, releasedAfterRecovery);
     }
 
-    @Test void strongerBrakeAppliesImmediately() {
+    @Test void stationBrakeRemainsAtOneB5NotchUntilStopped() {
         AtoController.State state = new AtoController.State();
         int first = AtoController.selectNotch(state, 10.0, -1.0, 100,
                 1.0, 1.0, false, 1000);
-        assertTrue(first < 0);
-        int stronger = AtoController.selectNotch(state, 20.0, -1.0, 100,
+        assertEquals(-5, first);
+        int continued = AtoController.selectNotch(state, 20.0, -1.0, 100,
                 1.0, 1.0, false, 50);
-        assertTrue(stronger < first);
+        assertEquals(-5, continued);
     }
 
-    @Test void stopEnvelopeStillBrakesWhenLessThanFiveCentimetersRemain() {
+    @Test void stopEnvelopeStillUsesB5WhenLessThanFiveCentimetersRemain() {
         AtoController.State state = new AtoController.State();
         int notch = AtoController.selectNotch(state, 1.0, -1.0, 0.01,
                 1.0, 1.0, false, 1000);
-        assertTrue(notch <= -1);
+        assertEquals(-5, notch);
     }
 
     @Test void stopBrakeReleasesAtZeroSpeed() {
