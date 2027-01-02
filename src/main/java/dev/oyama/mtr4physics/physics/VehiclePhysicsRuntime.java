@@ -73,7 +73,10 @@ public final class VehiclePhysicsRuntime {
                 publishUnavailableTelemetry(vehicleId);
                 return false;
             }
-            ElectricalSystemModel.Substation supply = attenuatedSupply(substation, vehicle, progress);
+            ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
+                    WorldPhysicsSettingsManager.getVehicleCompatibility().get(vehicleId);
+            ElectricalSystemModel.Substation supply = attenuatedSupply(
+                    substation, vehicle, progress, vehicleCompatibility);
             if (supply == null) {
                 electricalDiagnostic(vehicleId,
                         "Traction startup rejected: vehicle={} reason=VEHICLE_POSITION_UNAVAILABLE substation={} railProgress={}",
@@ -539,9 +542,11 @@ public final class VehiclePhysicsRuntime {
                         .mapToDouble(car -> car.motorPowerKwPerMotor() * car.motorCount()
                                 * MotorControlModel.tractionFactor(car, tractionScaleForDemand,
                                         tractionSpeedMps)).sum() : 0;
+                ElectricalSystemModel.VehicleCompatibility vehicleCompatibility =
+                        WorldPhysicsSettingsManager.getVehicleCompatibility().get(runtimeVehicleId);
                 ElectricalSystemModel.Substation supply = null;
                 if (sectionId != null) {
-                    supply = attenuatedSupply(nearby, vehicle, railProgress);
+                    supply = attenuatedSupply(nearby, vehicle, railProgress, vehicleCompatibility);
                     if (supply == null) {
                         ElectricalRuntime.setUnavailable(runtimeVehicleId);
                         electricalState = new ElectricalSystemModel.VehicleState(false, false, false, false, 0);
@@ -926,7 +931,12 @@ public final class VehiclePhysicsRuntime {
     }
 
     private static ElectricalSystemModel.Substation attenuatedSupply(
-            ElectricalSystemModel.Substation s, Object vehicle, double progress) {
+            ElectricalSystemModel.Substation s, Object vehicle, double progress,
+            ElectricalSystemModel.VehicleCompatibility vehicleCompatibility) {
+        if (s == null || vehicleCompatibility == null
+                || !ElectricalSystemModel.isNominalSupplyCompatible(s, vehicleCompatibility)) {
+            return null;
+        }
         try {
             Object pos = findMethod(vehicle.getClass(), "getPosition", 2).invoke(vehicle, progress, null);
             double x = ((Number) read(pos, "x")).doubleValue(), z = ((Number) read(pos, "z")).doubleValue();
