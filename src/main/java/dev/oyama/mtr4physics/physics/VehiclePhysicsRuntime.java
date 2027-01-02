@@ -8,10 +8,10 @@ import dev.oyama.mtr4physics.physics.LateralDynamics;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Adapter between the pinned MTR 4.0.5 Vehicle runtime and the standalone
@@ -19,7 +19,9 @@ import java.util.WeakHashMap;
  * not acquire compile-time dependencies on MTR's shaded implementation types.
  */
 public final class VehiclePhysicsRuntime {
-    private static final Map<Object, RuntimeState> STATES = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ConcurrentMap<String, RuntimeState> STATES = new ConcurrentHashMap<>();
+    private static final long RUNTIME_STATE_RETENTION_MILLIS = 120_000;
+    private static volatile long lastRuntimeStatePruneMillis;
     private static final Map<String, Field> FIELD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Class<?>> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> UNBOUND_RAILS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -410,14 +412,15 @@ public final class VehiclePhysicsRuntime {
             double speedAfterMtr = ((Number) read(vehicle, "speed")).doubleValue();
             double railProgress = ((Number) read(vehicle, "railProgress")).doubleValue();
             boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
-            RuntimeState runtimeState = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
+            // MTR reconstructs client Vehicle objects when serialized updates arrive.
+            // Key mutable prediction/pressure state by the stable MTR ID and logical side,
+            // not by the short-lived Java wrapper instance.
+            String runtimeVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            RuntimeState runtimeState = stateFor(runtimeStateKey(clientside, runtimeVehicleId));
 
             List<CarPhysicsConfig> configured = clientside
                     ? ClientPhysicsSettingsCache.get(sidingId)
                     : WorldPhysicsSettingsManager.getCars(Long.toString(sidingId));
-            // MTR's serialized vehicle id is stable between server and client instances.
-            // Never use identityHashCode here: the two sides hold different Java objects.
-            String runtimeVehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
             electricalDiagnostic(runtimeVehicleId,
                     "Vehicle electrical trace: vehicle={} side={} siding={} powerLevel={} cars={} progress={} speedMPerMs={}",
                     runtimeVehicleId, clientside ? "client" : "server", sidingId, powerLevel,
@@ -804,7 +807,7 @@ public final class VehiclePhysicsRuntime {
                         statePosition[0], statePosition[1], statePosition[2]);
             }
 
-            updateGeneratedSound(vehicle, speedMps, appliedMps,
+            updateGeneratedSound(runtimeState, vehicle, speedMps, appliedMps,
                     railProgressAtStart, finalRailProgress, effective);
             if (clientside) {
                 double dtAudio = Math.max(0.001, Math.min(1.0, elapsedMillis / 1000.0));
@@ -1020,14 +1023,15 @@ public final class VehiclePhysicsRuntime {
     }
 
     public static SoundEventModel.Intensities latestGeneratedSound(Object vehicle) {
-        RuntimeState state = STATES.get(vehicle);
+        String key = runtimeStateKey(vehicle);
+        RuntimeState state = key == null ? null : STATES.get(key);
         return state == null ? new SoundEventModel.Intensities(0, 0, 0, 0, 0, 0) : state.sound;
     }
 
-    private static void updateGeneratedSound(Object vehicle, double previousSpeedMps, double speedMps,
+    private static void updateGeneratedSound(RuntimeState state, Object vehicle,
+                                             double previousSpeedMps, double speedMps,
                                              double previousRailProgress, double railProgress,
                                              List<CarPhysicsConfig> cars) {
-        RuntimeState state = STATES.computeIfAbsent(vehicle, ignored -> new RuntimeState());
         double brakePressure = state.pneumaticState.brakeCylinderKpa();
         double curveRadius = estimateCurveRadius(vehicle, railProgress);
         double lateralAcceleration = LateralDynamics.curveAccelerationMps2(
@@ -1320,7 +1324,40 @@ public final class VehiclePhysicsRuntime {
         }
     }
 
+    private static String runtimeStateKey(boolean clientside, String vehicleId) {
+        if (vehicleId == null || vehicleId.isBlank()) return null;
+        return (clientside ? "client:" : "server:") + vehicleId;
+    }
+
+    private static String runtimeStateKey(Object vehicle) {
+        try {
+            boolean clientside = Boolean.TRUE.equals(read(vehicle, "isClientside"));
+            String vehicleId = Long.toString(((Number) read(vehicle, "id")).longValue());
+            return runtimeStateKey(clientside, vehicleId);
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private static RuntimeState stateFor(String key) {
+        if (key == null) return new RuntimeState();
+        long now = System.currentTimeMillis();
+        RuntimeState state = STATES.computeIfAbsent(key, ignored -> new RuntimeState());
+        state.lastAccessMillis = now;
+        if (now - lastRuntimeStatePruneMillis >= 30_000) {
+            synchronized (VehiclePhysicsRuntime.class) {
+                if (now - lastRuntimeStatePruneMillis >= 30_000) {
+                    STATES.entrySet().removeIf(entry ->
+                            now - entry.getValue().lastAccessMillis > RUNTIME_STATE_RETENTION_MILLIS);
+                    lastRuntimeStatePruneMillis = now;
+                }
+            }
+        }
+        return state;
+    }
+
     private static final class RuntimeState {
+        private volatile long lastAccessMillis = System.currentTimeMillis();
         private final AtoController.State atoState = new AtoController.State();
         private final BrakeTransitionModel.State brakeTransitionState = new BrakeTransitionModel.State();
         private double previousSpeedMps;
