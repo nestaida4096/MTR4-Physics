@@ -21,6 +21,16 @@ class VehiclePhysicsRuntimeStartupTest {
     }
 
     @Test
+    void neutralAndServiceBrakeDoNotGateDoorCloseStartup() {
+        assertTrue(VehiclePhysicsRuntime.startupCanProceedWithoutTraction(0));
+        assertTrue(VehiclePhysicsRuntime.startupCanProceedWithoutTraction(-1));
+        assertTrue(VehiclePhysicsRuntime.startupCanProceedWithoutTraction(-5));
+        assertTrue(VehiclePhysicsRuntime.startupCanProceedWithoutTraction(-7));
+        assertFalse(VehiclePhysicsRuntime.startupCanProceedWithoutTraction(1));
+        assertFalse(VehiclePhysicsRuntime.startupCanProceedWithoutTraction(-8));
+    }
+
+    @Test
     void emergencyBrakeDoesNotPassTheStartupTractionProbe() {
         assertEquals(0.0, VehiclePhysicsRuntime.startupTractionProbeScale(-8), 1.0e-9);
     }
