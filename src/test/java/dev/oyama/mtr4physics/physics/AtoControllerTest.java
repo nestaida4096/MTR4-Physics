@@ -34,6 +34,27 @@ class AtoControllerTest {
     }
 
     @Test
+    void independentClientPredictionMatchesServerNotchesForIdenticalSamples() {
+        AtoController.State serverState = new AtoController.State();
+        AtoController.State clientPredictionState = new AtoController.State();
+        double[][] samples = {
+                {20.0, 15.0, 100.0, 1000},
+                {17.0, 15.0, 100.0, 50},
+                {15.05, 15.0, 100.0, 200},
+                {14.8, 15.0, 100.0, 500},
+                {14.0, 15.0, 100.0, 500}
+        };
+
+        for (double[] sample : samples) {
+            int serverNotch = AtoController.selectNotch(serverState,
+                    sample[0], sample[1], sample[2], 1.0, 1.0, false, (long) sample[3]);
+            int predictedNotch = AtoController.selectNotch(clientPredictionState,
+                    sample[0], sample[1], sample[2], 1.0, 1.0, false, (long) sample[3]);
+            assertEquals(serverNotch, predictedNotch);
+        }
+    }
+
+    @Test
     void stopBrakeRemainsEngagedWhenMtrTargetBrieflyReturnsToPositiveSpeed() {
         AtoController.State state = new AtoController.State();
 
