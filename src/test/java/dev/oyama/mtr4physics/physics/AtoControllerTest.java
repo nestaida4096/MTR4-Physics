@@ -96,7 +96,7 @@ class AtoControllerTest {
         assertTrue(stillBraking < 0);
 
         int releasedAfterRecovery = AtoController.selectNotch(state, 9.7, 10.0, 100,
-                1.0, 1.0, false, 200);
+                1.0, 1.0, false, 600);
         assertEquals(0, releasedAfterRecovery);
     }
 
