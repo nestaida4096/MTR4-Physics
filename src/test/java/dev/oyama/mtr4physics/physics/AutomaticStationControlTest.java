@@ -59,4 +59,22 @@ class AutomaticStationControlTest {
     void departureSeedExceedsAutomaticStartingTransitionThreshold() {
         assertTrue(AutomaticStationControl.INITIAL_DEPARTURE_SPEED_MPS > 0.02);
     }
+
+    @Test
+    void depotDispatchKeepsProgressStrictlyBeyondDepotBoundary() {
+        double defaultPosition = 128.5;
+        double dispatchProgress = AutomaticStationControl.ensurePastDepotBoundary(
+                defaultPosition, defaultPosition);
+        assertTrue(dispatchProgress > defaultPosition);
+        assertEquals(AutomaticStationControl.DEPOT_ENTRY_OFFSET_METERS,
+                dispatchProgress - defaultPosition, 1.0E-12);
+    }
+
+    @Test
+    void stationDispatchDoesNotApplyDepotOffset() {
+        double defaultPosition = 100.0;
+        double stationProgress = 250.0;
+        assertEquals(stationProgress,
+                AutomaticStationControl.ensurePastDepotBoundary(stationProgress, defaultPosition));
+    }
 }
