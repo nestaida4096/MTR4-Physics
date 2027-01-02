@@ -388,9 +388,13 @@ public final class VehiclePhysicsRuntime {
                     vehicle, "railBlockedDistance", currentIndex, departureProgress,
                     0.0, vehiclePositions, true, false)).doubleValue();
             boolean trackClear = blockedDistance < 0;
+            long nativeDoorCooldown = Math.max(0,
+                    ((Number) read(vehicle, "doorCooldown")).longValue());
+            long doorCloseWaitMillis = Math.max(
+                    runtimeState.doorCloseRemainingMillis, nativeDoorCooldown);
             boolean canDepart = AutomaticStationControl.canDepart(
                     stationStop, elapsedDwellMillis, totalDwellMillis,
-                    runtimeState.doorCloseRemainingMillis, doorsOpen, trackClear);
+                    doorCloseWaitMillis, doorsOpen, trackClear);
             if (!canDepart) return 1;
 
             // Dispatch is now entirely owned by this Mod. Do not call MTR startUp:
@@ -411,7 +415,7 @@ public final class VehiclePhysicsRuntime {
             invokeWithCompatibleArguments(extra, "setPowerLevel", 0);
             invokeWithCompatibleArguments(extra, "setSpeedTarget", initialSpeedMPerMs);
             invokeWithCompatibleArguments(vehicle, "setNextStoppingIndex");
-            invokeWithCompatibleArguments(vehicle, "updateDeviation");
+            updateDepartureDeviationAdjustment(vehicle, extra, departureProgress);
 
             runtimeState.atoState.resetForStop();
             runtimeState.lastObservedSpeedMps = 0;
@@ -427,6 +431,36 @@ public final class VehiclePhysicsRuntime {
             // is unavailable. The caller only cancels after a complete handling.
             return 0;
         }
+    }
+
+    /** Reproduces MTR startUp's timetable-based speed adjustment without calling startUp. */
+    private static void updateDepartureDeviationAdjustment(
+            Object vehicle, Object extra, double departureProgress) throws ReflectiveOperationException {
+        invokeWithCompatibleArguments(vehicle, "updateDeviation");
+        Object siding = read(vehicle, "siding");
+        Object pathObject = read(extra, "immutablePath");
+        long deviation = ((Number) read(vehicle, "deviation")).longValue();
+        int nextStoppingIndex = ((Number) read(vehicle, "nextStoppingIndexAto")).intValue();
+        if (siding != null && pathObject instanceof List<?> path
+                && deviation > 0 && nextStoppingIndex >= 0
+                && nextStoppingIndex < path.size() - 1
+                && ((Number) invoke(siding, "getDelayedVehicleSpeedIncreasePercentage")).intValue() > 0) {
+            double endProgress = ((Number) invoke(path.get(nextStoppingIndex), "getEndDistance")).doubleValue();
+            double distance = endProgress - departureProgress;
+            long scheduledDuration = ((Number) invoke(vehicle, "getTimeAlongRoute", double.class, endProgress)).longValue()
+                    - ((Number) invoke(vehicle, "getTimeAlongRoute", double.class, departureProgress)).longValue();
+            long expectedDuration = Math.max(1, scheduledDuration - deviation);
+            if (scheduledDuration > 0 && distance > 0) {
+                double averageSpeed = distance / scheduledDuration;
+                double expectedSpeed = distance / expectedDuration;
+                double maximumIncrease = ((Number) invoke(
+                        siding, "getDelayedVehicleSpeedIncreasePercentage")).doubleValue() / 100.0 + 1.0;
+                write(vehicle, "deviationSpeedAdjustment",
+                        Math.min(expectedSpeed / averageSpeed, maximumIncrease));
+                return;
+            }
+        }
+        write(vehicle, "deviationSpeedAdjustment", 1.0);
     }
 
     private static long stationDwellDeviationAdjustment(Object vehicle, long elapsedDwellMillis,
